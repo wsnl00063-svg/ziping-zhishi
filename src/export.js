@@ -1,0 +1,81 @@
+const PILLAR_LABELS = ['年柱', '月柱', '日柱', '时柱'];
+
+export function yunText(chart) {
+  const hour = chart.yun.startHour ? `${chart.yun.startHour}小时` : '';
+  return `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${hour}，${chart.yun.startText}`;
+}
+
+export function correctionText(chart) {
+  if (chart.unknownHour) return '时辰不详，按北京时间正午估算';
+  if (chart.longitudeMinutes == null) return '不校正，沿用北京时间';
+  const signed = (minutes) => (minutes >= 0 ? '+' : '') + minutes.toFixed(2);
+  return `${chart.place}，经度差 ${signed(chart.longitudeMinutes)} 分钟，均时差 ${signed(chart.equationMinutes)} 分钟`;
+}
+
+function formatPillarLine(pillar, index, unknownHour) {
+  if (index === 3 && unknownHour) {
+    return '时柱：不详（按正午估算，干支关系不计时柱）';
+  }
+  const hide = pillar.hide.map((item) => `${item.gan}${item.god}`).join(' ');
+  return `${PILLAR_LABELS[index]}：${pillar.ganZhi}（${pillar.ganGod}）｜藏干 ${hide}｜星运 ${pillar.starLuck}｜自坐 ${pillar.selfSeat}｜空亡 ${pillar.void}｜纳音 ${pillar.nayin}`;
+}
+
+function formatDayunOverview(dayunList) {
+  return dayunList.map((item) => {
+    const years = item.startYear === item.endYear
+      ? `${item.startYear}`
+      : `${item.startYear}–${item.endYear}`;
+    if (!item.detail) return `童限(${years})`;
+    return `${item.ganZhi}(${years}, ${item.startAge}岁)`;
+  }).join(' / ');
+}
+
+export function formatChartText({ chart, dayun, year, month, summary, layers, note = '' }) {
+  const clockLabel = `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`;
+  const localLabel = chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）';
+  const fourPillars = chart.pillars
+    .map((pillar, i) => (i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi))
+    .join('  ');
+  const elements = chart.elements.map((item) => `${item.name}${item.count}`).join('  ');
+
+  const lines = [
+    '【四柱排盘】',
+    `盘主：${chart.name || '未命名'}（${chart.gender}）`
+  ];
+  if (note) lines.push(`备注：${note}`);
+  lines.push(
+    `钟表时间（北京）：${clockLabel}`,
+    `${localLabel}：${chart.correctedText}`,
+    `时间校正：${correctionText(chart)}`,
+    `公历：${chart.solarText}`,
+    `农历：${chart.lunarText}`,
+    `年柱生肖：${chart.zodiac}｜日主：${chart.dayMaster}${chart.dayMasterElement}`,
+    `节气（北京）：${chart.jie.prev} → ${chart.jie.next}`,
+    `起运（北京）：${yunText(chart)}`,
+    '',
+    `四柱：${fourPillars}`,
+    ...chart.pillars.map((pillar, i) => formatPillarLine(pillar, i, chart.unknownHour)),
+    '',
+    `五行统计：${elements}`,
+    `胎元：${chart.taiYuan}｜胎息：${chart.taiXi}｜命宫：${chart.mingGong}｜身宫：${chart.shenGong}`,
+    `大运总览：${formatDayunOverview(chart.dayun)}`,
+    '',
+    '【当前所选岁运】',
+    `大运：${dayun.detail ? dayun.ganZhi : '未起运'}（${summary.periods[0].date}）`,
+    `流年：${year.ganZhi}（${year.year}年，${year.age}岁）`,
+    `流月：${month.ganZhi}（${month.name}起，${summary.range}）`,
+    `流月起止（北京）：${summary.exact}`,
+    '',
+    '【干支关系】'
+  );
+
+  if (chart.unknownHour) {
+    lines.push('（时辰不详，以下不计时柱）');
+  }
+  layers.forEach((layer) => {
+    const text = layer.facts.length ? layer.facts.join('；') : '—';
+    lines.push(`${layer.label} · ${layer.ganZhi}：${text}`);
+  });
+
+  return lines.join('\n');
+}

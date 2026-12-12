@@ -1,9 +1,20 @@
 import { beijingNow, buildChart, defaultSelection, solarMonthDates } from './chart.js';
+import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
 import { analyzePeriods } from './relations.js';
+import {
+  MAX_NOTE_LENGTH,
+  SAVED_KEY,
+  chartSignature,
+  exportSavedPayload,
+  importSavedPayload,
+  normalizeSavedList,
+  removeSaved,
+  updateSavedNote,
+  upsertSaved
+} from './storage.js';
 
-const SAVED_KEY = 'zipan.charts.v1';
 const LAST_KEY = 'zipan.last.v2';
 const ELEMENT = {
   甲: 'wood', 乙: 'wood', 寅: 'wood', 卯: 'wood',
@@ -17,7 +28,13 @@ const app = document.querySelector('#app');
 const now = beijingNow();
 let saved = readSaved();
 let lastChart = null;
+let lastInput = null;
 let selection;
+let editingNoteId = null;
+let confirmingClear = false;
+let savedFeedback = { text: '', error: false };
+let formStatusTimer = null;
+let copyStatusTimer = null;
 
 app.append(
   header(),
@@ -29,6 +46,8 @@ app.append(
 );
 
 const form = app.querySelector('form');
+const importInput = app.querySelector('[data-import-input]');
+
 fillForm(readLast() || {
   name: '',
   gender: 'male',
@@ -54,11 +73,7 @@ form.addEventListener('submit', (event) => {
 });
 form.addEventListener('change', syncForm);
 app.querySelector('[data-save]').addEventListener('click', saveCurrent);
-app.querySelector('[data-clear]').addEventListener('click', () => {
-  saved = [];
-  localStorage.removeItem(SAVED_KEY);
-  renderSaved();
-});
+importInput.addEventListener('change', handleImportFile);
 
 function header() {
   return h('header', { class: 'masthead' }, [
@@ -89,23 +104,30 @@ function formView() {
       check('leap', '农历闰月', { 'data-leap': 'true' }),
       check('unknownHour', '时辰不详，按正午估算')
     ]),
-    h('div', { class: 'grid' }, [
-      h('p', { class: 'note span-3' }, '请填北京时间。选出生地后，程序会按当地太阳的位置调整时间。已经换算过的时间，请选“不校正”。')
-    ]),
+    h('p', { class: 'note form-note' }, '请填北京时间。选出生地后，程序会按当地太阳的位置调整时间。已经换算过的时间，请选“不校正”。'),
     h('div', { class: 'actions' }, [
       h('button', { type: 'submit' }, '排盘'),
-      h('button', { type: 'button', class: 'quiet', 'data-save': 'true' }, '记在这台浏览器')
+      h('button', { type: 'button', class: 'quiet', 'data-save': 'true' }, '记在这台浏览器'),
+      h('span', { class: 'inline-status', 'data-form-status': 'true', 'aria-live': 'polite' })
     ])
   ]);
 }
 
 function savedView() {
-  const node = h('section', { class: 'saved' }, [
-    h('h2', {}, '记在本地的盘'),
-    h('div', { class: 'saved-list', 'data-saved': 'true' }),
-    h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'quiet', 'data-clear': 'true' }, '清空')])
+  return h('section', { class: 'saved' }, [
+    h('div', { class: 'saved-head' }, [
+      h('h2', { 'data-saved-title': 'true' }, '记在本地的盘'),
+      h('div', { class: 'saved-tools', 'data-saved-tools': 'true' })
+    ]),
+    h('input', {
+      type: 'file',
+      accept: '.json,application/json',
+      hidden: 'true',
+      'data-import-input': 'true'
+    }),
+    h('p', { class: 'saved-feedback', 'data-saved-feedback': 'true', 'aria-live': 'polite', hidden: 'true' }),
+    h('div', { class: 'saved-list', 'data-saved': 'true' })
   ]);
-  return node;
 }
 
 function errorNode() {
@@ -118,7 +140,7 @@ function resultNode() {
 
 function footer() {
   return h('footer', {}, [
-    '排盘记录只保存在当前浏览器。',
+    '排盘记录只保存在当前浏览器，支持导出 JSON 备份。',
     h('form', { method: 'post', action: '/logout', class: 'logout' }, [
       h('button', { type: 'submit', class: 'quiet' }, '退出登录')
     ])
@@ -129,6 +151,7 @@ function submitForm() {
   const error = app.querySelector('[data-error]');
   try {
     const input = readForm();
+    lastInput = input;
     lastChart = buildChart(input);
     lastChart.place = input.placeId === 'custom' ? `经度 ${input.longitude}°` : placeById(input.placeId).name;
     selection = defaultSelection(lastChart);
@@ -141,32 +164,307 @@ function submitForm() {
   }
 }
 
+function persistSaved() {
+  if (saved.length) {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+  } else {
+    localStorage.removeItem(SAVED_KEY);
+  }
+}
+
+function showFormStatus(text) {
+  const status = app.querySelector('[data-form-status]');
+  if (!status) return;
+  status.textContent = text;
+  clearTimeout(formStatusTimer);
+  if (text) {
+    formStatusTimer = setTimeout(() => {
+      status.textContent = '';
+    }, 2400);
+  }
+}
+
+function setSavedFeedback(text, error = false) {
+  savedFeedback = { text, error };
+  renderSavedFeedback();
+}
+
+function renderSavedFeedback() {
+  const node = app.querySelector('[data-saved-feedback]');
+  if (!node) return;
+  node.hidden = !savedFeedback.text;
+  node.textContent = savedFeedback.text;
+  node.className = savedFeedback.error ? 'saved-feedback is-error' : 'saved-feedback';
+}
+
 function saveCurrent() {
-  if (!lastChart) submitForm();
-  if (!lastChart) return;
-  const input = readForm();
-  saved = [{ id: String(Date.now()), savedAt: Date.now(), input }, ...saved].slice(0, 24);
-  localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
-  renderSaved();
+  submitForm();
+  if (!lastChart || !app.querySelector('[data-error]').hidden) return;
+  try {
+    const input = readForm();
+    const result = upsertSaved(saved, input);
+    saved = result.saved;
+    lastInput = input;
+    confirmingClear = false;
+    persistSaved();
+    renderSaved();
+    showFormStatus(result.updated ? '已更新本地记录' : '已记在这台浏览器');
+    setSavedFeedback('');
+  } catch (err) {
+    setSavedFeedback(err.message || '保存失败。', true);
+  }
+}
+
+function currentSavedItem() {
+  if (!lastInput) return null;
+  const sig = chartSignature(lastInput);
+  return saved.find((item) => chartSignature(item.input) === sig) || null;
+}
+
+function formatSavedDate(input) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const date = `${input.year}-${pad(input.month)}-${pad(input.day)}`;
+  const cal = input.calendar === 'lunar' ? (input.leap ? '农历闰' : '农历 ') : '';
+  const time = input.unknownHour ? '时辰不详' : `${pad(input.hour)}:${pad(input.minute)}`;
+  const gender = input.gender === 'female' ? '女' : '男';
+  return `${gender} · ${cal}${date} ${time}`;
 }
 
 function renderSaved() {
+  const title = app.querySelector('[data-saved-title]');
+  const tools = app.querySelector('[data-saved-tools]');
   const list = app.querySelector('[data-saved]');
+
+  title.textContent = saved.length ? `记在本地的盘（${saved.length}）` : '记在本地的盘';
+  tools.replaceChildren();
+  tools.append(
+    h('button', {
+      type: 'button',
+      class: 'quiet btn-sm',
+      'data-import': 'true',
+      onclick: () => {
+        importInput.value = '';
+        importInput.click();
+      }
+    }, '导入')
+  );
+  if (saved.length) {
+    tools.append(
+      h('button', {
+        type: 'button',
+        class: 'quiet btn-sm',
+        'data-export': 'true',
+        onclick: exportSavedFile
+      }, '导出')
+    );
+    if (confirmingClear) {
+      tools.append(
+        h('button', {
+          type: 'button',
+          class: 'danger btn-sm',
+          'data-confirm-clear': 'true',
+          onclick: () => {
+            saved = [];
+            editingNoteId = null;
+            confirmingClear = false;
+            persistSaved();
+            setSavedFeedback('已清空本地排盘记录。');
+            renderSaved();
+          }
+        }, '确认清空'),
+        h('button', {
+          type: 'button',
+          class: 'quiet btn-sm',
+          onclick: () => {
+            confirmingClear = false;
+            renderSaved();
+          }
+        }, '取消')
+      );
+    } else {
+      tools.append(
+        h('button', {
+          type: 'button',
+          class: 'quiet btn-sm',
+          'data-clear': 'true',
+          onclick: () => {
+            confirmingClear = true;
+            renderSaved();
+          }
+        }, '清空')
+      );
+    }
+  }
+
+  renderSavedFeedback();
   list.replaceChildren();
   if (!saved.length) {
-    list.append('还没有记下的盘。');
+    list.append(h('p', { class: 'saved-empty' }, '还没有记下的盘。'));
     return;
   }
+
+  const activeSig = lastInput ? chartSignature(lastInput) : '';
   saved.forEach((item) => {
-    const label = `${item.input.name || '未命名'} · ${item.input.year}-${item.input.month}-${item.input.day}`;
-    list.append(h('button', { type: 'button', onclick: () => openSaved(item) }, label));
+    const isActive = activeSig && chartSignature(item.input) === activeSig;
+    const isEditing = editingNoteId === item.id;
+    const card = h('div', { class: `saved-item${isActive ? ' is-active' : ''}` }, [
+      h('div', { class: 'saved-row' }, [
+        h('button', {
+          type: 'button',
+          class: 'saved-open',
+          onclick: () => openSaved(item)
+        }, [
+          h('strong', {}, item.input.name || '未命名'),
+          h('span', { class: 'saved-meta' }, formatSavedDate(item.input))
+        ]),
+        h('div', { class: 'saved-item-actions' }, [
+          h('button', {
+            type: 'button',
+            class: 'text-btn',
+            'aria-expanded': isEditing ? 'true' : 'false',
+            onclick: () => {
+              editingNoteId = isEditing ? null : item.id;
+              renderSaved();
+            }
+          }, item.note ? '改备注' : '备注'),
+          h('button', {
+            type: 'button',
+            class: 'text-btn is-danger',
+            onclick: () => {
+              saved = removeSaved(saved, item.id);
+              if (editingNoteId === item.id) editingNoteId = null;
+              if (!saved.length) confirmingClear = false;
+              persistSaved();
+              setSavedFeedback(`已删除“${item.input.name || '未命名'}”。`);
+              renderSaved();
+            }
+          }, '删除')
+        ])
+      ]),
+      !isEditing && item.note ? h('p', { class: 'saved-note' }, item.note) : null,
+      isEditing ? noteEditor(item) : null
+    ]);
+    list.append(card);
   });
+
+  if (editingNoteId) {
+    const inputEl = list.querySelector('[data-note-input]');
+    if (inputEl) {
+      inputEl.focus();
+      inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+    }
+  }
+}
+
+function noteEditor(item) {
+  const inputEl = h('input', {
+    type: 'text',
+    maxlength: String(MAX_NOTE_LENGTH),
+    placeholder: '简短备注，例如：本人、换工作时参考',
+    'data-note-input': 'true'
+  });
+  inputEl.value = item.note || '';
+
+  const saveNote = () => {
+    saved = updateSavedNote(saved, item.id, inputEl.value);
+    editingNoteId = null;
+    persistSaved();
+    setSavedFeedback('备注已保存。');
+    renderSaved();
+  };
+
+  inputEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveNote();
+    } else if (event.key === 'Escape') {
+      editingNoteId = null;
+      renderSaved();
+    }
+  });
+
+  return h('div', { class: 'saved-note-editor' }, [
+    inputEl,
+    h('button', { type: 'button', class: 'btn-sm', onclick: saveNote }, '保存'),
+    h('button', {
+      type: 'button',
+      class: 'quiet btn-sm',
+      onclick: () => {
+        editingNoteId = null;
+        renderSaved();
+      }
+    }, '取消')
+  ]);
+}
+
+function exportSavedFile() {
+  const payload = exportSavedPayload(saved);
+  const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const today = beijingNow();
+  const pad = (n) => String(n).padStart(2, '0');
+  const link = h('a', {
+    href: url,
+    download: `zipan-charts-${today.year}-${pad(today.month)}-${pad(today.day)}.json`
+  });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setSavedFeedback(`已导出 ${saved.length} 条记录。`);
+}
+
+async function handleImportFile(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const result = importSavedPayload(saved, text);
+    saved = result.saved;
+    confirmingClear = false;
+    editingNoteId = null;
+    persistSaved();
+    const detail = [];
+    if (result.added) detail.push(`新增 ${result.added} 条`);
+    if (result.updated) detail.push(`更新 ${result.updated} 条`);
+    setSavedFeedback(`已导入 ${result.imported} 条记录（${detail.join('，')}）。`);
+    renderSaved();
+  } catch (err) {
+    setSavedFeedback(err.message || '导入失败，请检查文件格式。', true);
+  }
 }
 
 function openSaved(item) {
   fillForm(item.input);
   syncForm();
   submitForm();
+  setSavedFeedback('');
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // 某些非安全上下文下回退到 execCommand
+    }
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', 'true');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
 }
 
 function renderResult() {
@@ -180,7 +478,40 @@ function renderResult() {
   const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars,
     [dayun.detail, year.detail, month.detail]);
   const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), (node) => node.dataset.section));
+  const labelParts = [
+    chart.name || '未命名',
+    chart.gender,
+    chart.unknownHour ? '时辰不详（估）' : (chart.longitudeMinutes == null ? '北京时间' : `${chart.place}真太阳时`)
+  ];
+
+  const copyBtn = h('button', {
+    type: 'button',
+    class: 'quiet btn-sm',
+    'data-copy': 'true',
+    onclick: async () => {
+      const text = formatChartText({
+        chart,
+        dayun,
+        year,
+        month,
+        summary,
+        layers,
+        note: currentSavedItem()?.note || ''
+      });
+      const ok = await copyText(text);
+      copyBtn.textContent = ok ? '已复制' : '复制失败';
+      clearTimeout(copyStatusTimer);
+      copyStatusTimer = setTimeout(() => {
+        copyBtn.textContent = '复制排盘文本';
+      }, 1800);
+    }
+  }, '复制排盘文本');
+
   root.replaceChildren(
+    h('div', { class: 'result-bar' }, [
+      h('span', { class: 'result-caption' }, labelParts.join(' · ')),
+      copyBtn
+    ]),
     h('div', { class: 'birth-line' }, chart.pillars.map((pillar, i) => h('div', {}, [
       h('span', {}, ['出生年', '出生月', '出生日', '出生时辰'][i]),
       h('b', {}, i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi)
@@ -219,7 +550,7 @@ function renderResult() {
         fact('胎息', chart.taiXi),
         fact('命宫', chart.mingGong),
         fact('身宫', chart.shenGong)
-      ]),
+      ])
     ]),
     h('div', { class: 'period-nav' }, [
       h('h2', {}, '选择时间'),
@@ -287,11 +618,6 @@ function pillarCard(pillar) {
       meta('纳音', pillar.nayin)
     ])
   ]);
-}
-
-function yunText(chart) {
-  const hour = chart.yun.startHour ? `${chart.yun.startHour}小时` : '';
-  return `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${hour}，${chart.yun.startText}`;
 }
 
 function flowCard(label, detail, title) {
@@ -380,7 +706,7 @@ function syncForm() {
 function readSaved() {
   try {
     const value = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
-    return Array.isArray(value) ? value : [];
+    return normalizeSavedList(value);
   } catch {
     return [];
   }
@@ -392,13 +718,6 @@ function readLast() {
   } catch {
     return null;
   }
-}
-
-function correctionText(chart) {
-  if (chart.unknownHour) return '时辰不详，按北京时间正午估算';
-  if (chart.longitudeMinutes == null) return '不校正，沿用北京时间';
-  const signed = (minutes) => (minutes >= 0 ? '+' : '') + minutes.toFixed(2);
-  return `${chart.place}，经度差 ${signed(chart.longitudeMinutes)} 分钟，均时差 ${signed(chart.equationMinutes)} 分钟`;
 }
 
 function field(label, control) {

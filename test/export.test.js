@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildChart, defaultSelection, solarMonthDates } from '../src/chart.js';
+import { formatChartText } from '../src/export.js';
+import { periodSummary } from '../src/plain.js';
+import { analyzePeriods } from '../src/relations.js';
+
+function makeExport(input, { note = '', now = Date.parse('2026-12-12T21:00:00+08:00') } = {}) {
+  const chart = buildChart(input);
+  chart.place = input.longitude == null ? '不校正（北京时间）' : '景德镇';
+  const sel = defaultSelection(chart, now);
+  const dayun = chart.dayun[sel.dayun];
+  const year = dayun.years[sel.year];
+  const month = year.months[sel.month];
+  const dates = solarMonthDates(year.year);
+  const summary = periodSummary(dayun, year, month, dates, sel.month);
+  const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars, [dayun.detail, year.detail, month.detail]);
+  return formatChartText({ chart, dayun, year, month, summary, layers, note });
+}
+
+test('导出排盘纯文本包含四柱、真太阳时校正、岁运与干支关系', () => {
+  const text = makeExport({
+    name: '自己',
+    gender: 'male',
+    calendar: 'solar',
+    year: 1990,
+    month: 1,
+    day: 27,
+    hour: 8,
+    minute: 30,
+    leap: false,
+    unknownHour: false,
+    longitude: 117.18,
+    sect: 2,
+    yunSect: 1
+  }, { note: '年度复盘' });
+
+  assert.match(text, /【四柱排盘】/);
+  assert.match(text, /盘主：自己（男）/);
+  assert.match(text, /备注：年度复盘/);
+  assert.match(text, /时间校正：景德镇，经度差 -11\.28 分钟/);
+  assert.match(text, /四柱：己巳 {2}丁丑 {2}壬辰 {2}甲辰/);
+  assert.match(text, /年柱：己巳（正官）｜藏干/);
+  assert.match(text, /大运总览：/);
+  assert.match(text, /【当前所选岁运】/);
+  assert.match(text, /流年：丙午（2026年/);
+  assert.match(text, /流月：庚子（大雪起/);
+  assert.match(text, /【干支关系】/);
+});
+
+test('时辰不详时导出文本标明不详且干支关系不计时柱', () => {
+  const text = makeExport({
+    name: '',
+    gender: 'female',
+    calendar: 'solar',
+    year: 2026,
+    month: 12,
+    day: 12,
+    hour: 12,
+    minute: 0,
+    leap: false,
+    unknownHour: true,
+    longitude: null,
+    sect: 2,
+    yunSect: 1
+  });
+
+  assert.match(text, /盘主：未命名（女）/);
+  assert.match(text, /四柱：丙午 {2}庚子 {2}庚申 {2}不详/);
+  assert.match(text, /时柱：不详（按正午估算，干支关系不计时柱）/);
+  assert.match(text, /（时辰不详，以下不计时柱）/);
+  assert.match(text, /大运：未起运/);
+});
