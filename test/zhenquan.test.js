@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { judgeChart, luckRelation } from '../src/zhenquan.js';
+import { analyzePeriods } from '../src/relations.js';
+import { judgeChart } from '../src/zhenquan.js';
 import { buildChart } from '../src/chart.js';
 
 function pillars(text) {
@@ -74,27 +75,116 @@ test('杀格食神透、财印不透则成', () => {
   assert.match(reading.reasons.join(''), /合绊/);
 });
 
-test('杀格食神又见财，只算未纯，不叫煞印相生', () => {
-  const reading = judgeChart(pillars('丙子 庚申 甲子 戊辰'));
+test('杀格食神又见财，月令未会局时只算未纯，不叫煞印相生', () => {
+  const reading = judgeChart(pillars('丙午 庚申 甲午 己巳'));
   assert.equal(reading.pattern, '七杀格');
   assert.equal(reading.status, '未纯');
   assert.ok(reading.reasons.includes('制杀又见财印资扶'));
   assert.equal(reading.reasons.some((line) => line.includes('煞印相生')), false);
 });
 
-test('杂气本气不透，不把比劫当作用神', () => {
-  const reading = judgeChart(pillars('丙寅 丙辰 甲子 乙亥'));
-  assert.equal(reading.pattern, '偏财格');
-  assert.equal(reading.status, '未纯');
-  assert.ok(reading.reasons.includes('杂气用神要透干'));
+test('申月见子辰，七杀透出也不能跳过三合会支', () => {
+  const reading = judgeChart(pillars('丙子 庚申 甲子 戊辰'));
+  assert.equal(reading.status, '待核');
+  assert.match(reading.usefulText, /申子辰三合/);
+  assert.match(reading.evidence.reveals, /庚透于月干/);
 });
 
-test('大运只按十神对用神分成助用、犯忌、平', () => {
-  const reading = judgeChart(pillars('己巳 辛酉 甲子 壬申'));
-  assert.equal(luckRelation(reading, '正财'), '助用');
-  assert.equal(luckRelation(reading, '正印'), '助用');
-  assert.equal(luckRelation(reading, '伤官'), '犯忌');
-  assert.equal(luckRelation(reading, '食神'), '平');
+test('《论杂气如何取用》甲生辰月透乙，按月劫另取，不按戊土偏财', () => {
+  const reading = judgeChart(pillars('丙寅 丙辰 甲子 乙亥'));
+  assert.equal(reading.pattern, '月劫格');
+  assert.equal(reading.usefulGod, '食神');
+  assert.equal(reading.evidence.reveals, '乙透于时干');
+});
+
+test('《论杂气如何取用》甲生辰月见申子，水印会支与透干并看', () => {
+  const reading = judgeChart(pillars('戊申 丙辰 甲子 乙亥'));
+  assert.match(reading.usefulText, /申子辰三合，水属印/);
+  assert.match(reading.evidence.reveals, /戊透于年干，乙透于时干/);
+  assert.equal(reading.status, '待核');
+});
+
+test('《论财》汪学士例，甲见于未库，不能把乙写成同字透干', () => {
+  const reading = judgeChart(pillars('甲子 辛未 辛酉 壬辰'));
+  assert.equal(reading.pattern, '正财格');
+  assert.equal(reading.evidence.reveals, '未为木库，年干见甲');
+  assert.match(reading.reasons.join(''), /一位伤官和比劫/);
+  assert.equal(reading.status, '待核');
+});
+
+test('月令多干并透或杂气无透会时，不用固定十神次序决定成败', () => {
+  for (const text of ['庚寅 乙巳 壬子 丙午', '戊辰 癸辰 甲寅 丙子', '丙午 丙辰 甲戌 丁卯']) {
+    const reading = judgeChart(pillars(text));
+    assert.equal(reading.status, '待核');
+    assert.equal(reading.usefulGod, '');
+  }
+});
+
+test('财当令而两透伤官，仅见比肩不能推出比强或食伤化劫', () => {
+  const reading = judgeChart(pillars('壬寅 乙巳 壬午 乙巳'));
+  assert.equal(reading.pattern, '偏财格');
+  assert.equal(reading.evidence.rootText, '原局四支均不藏水');
+  assert.match(reading.reasons.join(''), /伤官两透/);
+  assert.doesNotMatch(reading.reasons.join(''), /食伤化劫生财/);
+  assert.equal(reading.status, '待核');
+});
+
+test('财用食生与财用伤官分开，见七杀另查合制', () => {
+  const reading = judgeChart(pillars('丙午 甲午 壬寅 戊申'));
+  const text = reading.reasons.join('');
+  assert.match(text, /食神可生财/);
+  assert.match(text, /合杀或制杀/);
+  assert.doesNotMatch(text, /用伤官/);
+});
+
+test('同为戊运，申和午带来的根气、合冲不同', () => {
+  const natal = pillars('丙寅 乙巳 壬午 乙巳');
+  const [shen] = analyzePeriods(natal, pillars('戊申'));
+  const [wu] = analyzePeriods(natal, pillars('戊午'));
+  assert.match(shen.headline, /戊（七杀）透出.*得根/);
+  assert.match(shen.notes.join(''), /庚偏印/);
+  assert.match(shen.links.join(''), /与年支寅相冲.*与月支巳、时支巳六合.*寅巳申三刑.*能否解冲/);
+  assert.doesNotMatch(JSON.stringify(wu), /得根|寅巳申三刑/);
+  assert.doesNotMatch(JSON.stringify(shen), /助用|犯忌|合化水/);
+});
+
+test('流年联系大运，流月联系此前各层，不重报上层三刑，不用半局冒充全局', () => {
+  const natal = pillars('壬寅 乙巳 壬午 乙巳');
+  const [yun, year, month] = analyzePeriods(natal, pillars('戊申 丙午 庚子'));
+  assert.match(year.headline, /财可生大运戊七杀/);
+  assert.match(year.links.join(''), /日支午同支异干/);
+  assert.match(month.headline, /庚与月干乙、时干乙有合/);
+  assert.match(month.links.join(''), /子与日支午、流年午相冲/);
+  assert.match(month.notes.join(''), /大运申.*藏庚/);
+  assert.doesNotMatch(JSON.stringify([year, month]), /寅巳申三刑|申子辰三合/);
+  const other = analyzePeriods(natal, pillars('戊申 丙午 癸巳'));
+  assert.deepEqual(other.slice(0, 2), [yun, year]);
+  assert.notDeepEqual(other[2], month);
+  assert.doesNotMatch(analyzePeriods(natal, pillars('己酉 丙午 庚子'))[1].headline, /生大运戊/);
+});
+
+test('第三支补齐才写三合，重复支与不相干的新支均不重报', () => {
+  const natal = pillars('乙亥 丙寅 丁卯 丁未');
+  const [yun, year, month] = analyzePeriods(natal, pillars('庚申 甲子 戊辰'));
+  assert.doesNotMatch(JSON.stringify([yun, year]), /申子辰三合|亥卯未三合/);
+  assert.match(JSON.stringify(month), /申子辰三合/);
+  assert.doesNotMatch(JSON.stringify(month), /亥卯未三合/);
+  assert.doesNotMatch(JSON.stringify(analyzePeriods(natal, pillars('庚申 甲子 丙子'))), /申子辰三合/);
+});
+
+test('童限无虚构大运。同柱和同支异干分开，日干本身不算透出', () => {
+  const natal = pillars('己巳 丙寅 甲子 丁卯');
+  const [child, year] = analyzePeriods(natal, [null, ...pillars('甲子')]);
+  assert.equal(child.ganZhi, '童限');
+  assert.match(year.headline, /甲（比肩）透出/);
+  assert.match(year.links.join(''), /日柱干支相同/);
+  assert.doesNotMatch(JSON.stringify(year), /再透|同支异干/);
+});
+
+test('时辰不详时，估算的时柱不参与取格、查根或岁运', () => {
+  const chart = buildChart({ gender: 'male', calendar: 'solar', year: 1990, month: 1, day: 27, unknownHour: true });
+  assert.equal(chart.reading.evidence.stems.length, 2);
+  assert.doesNotMatch(JSON.stringify(chart.reading), /时干|时支/);
 });
 
 test('同一张盘，女命和男命的格局相同', () => {
