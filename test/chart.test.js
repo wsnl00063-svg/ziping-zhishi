@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildChart, defaultSelection, flowDays, flowHours, hourIndexFromClock, shiftClock, solarMonthDates } from '../src/chart.js';
+import { buildChart, defaultSelection, flowDays, flowHours, hourIndexFromClock, liveSolarClock, shiftClock, solarMonthDates } from '../src/chart.js';
 import { placeById } from '../src/places.js';
 
 const base = {
@@ -262,4 +262,38 @@ test('默认选择同步定位当前北京时间的流日与流时', () => {
   assert.equal(hourIndexFromClock(2), 1);
   assert.equal(hourIndexFromClock(22), 11);
   assert.equal(hourIndexFromClock(23), 12);
+});
+
+test('真太阳时校正退回亥时不触发晚子时交界，落入 23:00–23:59 时触发双盘对照', () => {
+  // 2026-02-04 23:05 北京时间，景德镇（东经 117.18°）经度差 -11.28 分钟且二月均时差约 -14 分钟，真太阳时退回 22:xx 亥时
+  const falseZi = buildChart({ ...base, year: 2026, month: 2, day: 4, hour: 23, minute: 5, longitude: 117.18 });
+  assert.equal(falseZi.corrected.hour, 22);
+  assert.equal(falseZi.lateZiBoundary, false);
+
+  // 2026-12-12 23:25 北京时间，景德镇真太阳时落在 23:19，命中晚子时交界
+  const trueZiZheng = buildChart({ ...base, year: 2026, month: 12, day: 12, hour: 23, minute: 25, longitude: 117.18, sect: 2 });
+  const trueZiChu = buildChart({ ...base, year: 2026, month: 12, day: 12, hour: 23, minute: 25, longitude: 117.18, sect: 1 });
+  assert.equal(trueZiZheng.corrected.hour, 23);
+  assert.equal(trueZiZheng.lateZiBoundary, true);
+  assert.equal(trueZiChu.lateZiBoundary, true);
+  assert.notEqual(trueZiZheng.pillars[2].ganZhi, trueZiChu.pillars[2].ganZhi);
+  assert.equal(trueZiZheng.pillars[3].ganZhi, trueZiChu.pillars[3].ganZhi);
+
+  // 时辰不详时不触发晚子时交界
+  const unknown = buildChart({ ...base, year: 2026, month: 12, day: 12, hour: 23, minute: 25, unknownHour: true, longitude: 117.18 });
+  assert.equal(unknown.lateZiBoundary, false);
+});
+
+test('实时真太阳时按所选经度校正并准确识别晚子时交界', () => {
+  const jdz = liveSolarClock(117.18, Date.parse('2026-12-12T23:25:00+08:00'));
+  assert.equal(jdz.corrected, true);
+  assert.equal(jdz.clockTime, '23:25:00');
+  assert.equal(jdz.hour, 23);
+  assert.equal(jdz.isLateZi, true);
+  assert.match(jdz.solarText, /^2026-12-12 23:19:/);
+
+  const raw = liveSolarClock(null, Date.parse('2026-12-13T00:45:10+08:00'));
+  assert.equal(raw.corrected, false);
+  assert.equal(raw.solarText, '2026-12-13 00:45:10');
+  assert.equal(raw.isLateZi, false);
 });

@@ -43,6 +43,49 @@ export function beijingNow(now = Date.now()) {
   };
 }
 
+function formatDateTimeSeconds(ms) {
+  const date = new Date(ms + 8 * 3600000);
+  return {
+    text: `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`,
+    timeText: `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`,
+    hour: date.getUTCHours()
+  };
+}
+
+// 计算当前时刻按指定经度校正后的实时真太阳时（精确到秒）。
+export function liveSolarClock(longitude, now = Date.now()) {
+  const clock = formatDateTimeSeconds(now);
+  if (longitude == null || !Number.isFinite(longitude)) {
+    return {
+      corrected: false,
+      solarText: clock.text,
+      clockTime: clock.timeText,
+      hour: clock.hour,
+      isLateZi: clock.hour === 23,
+      deltaMinutes: 0
+    };
+  }
+  const bj = new Date(now + 8 * 3600000);
+  const solar = Solar.fromYmdHms(
+    bj.getUTCFullYear(),
+    bj.getUTCMonth() + 1,
+    bj.getUTCDate(),
+    bj.getUTCHours(),
+    bj.getUTCMinutes(),
+    bj.getUTCSeconds()
+  );
+  const deltaMinutes = (longitude - 120) * 4 + equationOfTime(solar);
+  const apparent = formatDateTimeSeconds(now + deltaMinutes * 60000);
+  return {
+    corrected: true,
+    solarText: apparent.text,
+    clockTime: clock.timeText,
+    hour: apparent.hour,
+    isLateZi: apparent.hour === 23,
+    deltaMinutes
+  };
+}
+
 function pad(value) {
   return String(value).padStart(2, '0');
 }
@@ -209,6 +252,7 @@ export function buildChart(input) {
     clockText: formatClock(clock),
     correctedText: formatClock(corrected),
     corrected,
+    lateZiBoundary: !input.unknownHour && corrected.hour === 23,
     longitudeMinutes: longitude == null ? null : longitudeMinutes,
     equationMinutes,
     deltaMinutes: Math.round(delta),

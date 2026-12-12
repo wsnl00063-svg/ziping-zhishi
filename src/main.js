@@ -1,4 +1,4 @@
-import { beijingNow, buildChart, defaultSelection, flowDays, flowHours, solarMonthDates } from './chart.js';
+import { beijingNow, buildChart, defaultSelection, flowDays, flowHours, liveSolarClock, solarMonthDates } from './chart.js';
 import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
@@ -29,6 +29,7 @@ const now = beijingNow();
 let saved = readSaved();
 let lastChart = null;
 let lastInput = null;
+let activeSect = 2;
 let selection;
 let editingNoteId = null;
 let confirmingClear = false;
@@ -66,12 +67,18 @@ fillForm(readLast() || {
 });
 syncForm();
 submitForm();
+renderLiveClock();
+setInterval(renderLiveClock, 1000);
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   submitForm();
 });
-form.addEventListener('change', syncForm);
+form.addEventListener('change', () => {
+  syncForm();
+  renderLiveClock();
+});
+form.elements.longitude.addEventListener('input', renderLiveClock);
 app.querySelector('[data-save]').addEventListener('click', saveCurrent);
 importInput.addEventListener('change', handleImportFile);
 
@@ -80,8 +87,42 @@ function header() {
     h('div', {}, [
       h('div', { class: 'mark' }, '盘'),
       h('h1', {}, '自用排盘')
-    ])
+    ]),
+    h('div', { class: 'live-clock', 'data-live-clock': 'true' })
   ]);
+}
+
+function activeClockPlace() {
+  const placeId = form.elements.placeId?.value || 'jingdezhen';
+  if (placeId === 'custom') {
+    const lng = form.elements.longitude?.valueAsNumber;
+    if (Number.isFinite(lng) && lng >= -180 && lng <= 180) {
+      return { name: `东经 ${lng}°`, lng };
+    }
+    return { name: '手填经度未就绪', lng: null };
+  }
+  const place = placeById(placeId);
+  return { name: place.name, lng: place.lng };
+}
+
+function renderLiveClock() {
+  const node = app.querySelector('[data-live-clock]');
+  if (!node) return;
+  const { name, lng } = activeClockPlace();
+  const info = liveSolarClock(lng);
+  const signed = (minutes) => (minutes >= 0 ? '+' : '') + minutes.toFixed(1);
+  const label = info.corrected ? `${name} · 实时真太阳时` : '实时北京时间';
+  const sub = info.corrected
+    ? `北京时间 ${info.clockTime} · 校正 ${signed(info.deltaMinutes)} 分钟`
+    : '当前未做经度与均时差校正';
+  node.replaceChildren(
+    h('div', { class: 'live-clock-head' }, [
+      h('span', {}, label),
+      info.isLateZi ? h('em', { class: 'live-clock-tag' }, '子时交界') : null
+    ]),
+    h('strong', { class: 'live-clock-time' }, info.solarText),
+    h('small', { class: 'live-clock-sub' }, sub)
+  );
 }
 
 function formView() {
@@ -147,14 +188,27 @@ function footer() {
   ]);
 }
 
-function submitForm() {
+function submitForm({ preserveSelection = false } = {}) {
   const error = app.querySelector('[data-error]');
   try {
     const input = readForm();
+    let chart = buildChart(input);
+    if (!chart.lateZiBoundary && activeSect !== 2) {
+      activeSect = 2;
+      input.sect = 2;
+      chart = buildChart(input);
+    }
     lastInput = input;
-    lastChart = buildChart(input);
+    lastChart = chart;
     lastChart.place = input.placeId === 'custom' ? `经度 ${input.longitude}°` : placeById(input.placeId).name;
-    selection = defaultSelection(lastChart);
+    if (!preserveSelection || !selection) {
+      selection = defaultSelection(lastChart);
+    } else {
+      const dIdx = Math.min(Math.max(0, selection.dayun || 0), lastChart.dayun.length - 1);
+      const yIdx = Math.min(Math.max(0, selection.year || 0), lastChart.dayun[dIdx].years.length - 1);
+      const mIdx = Math.min(Math.max(0, selection.month || 0), lastChart.dayun[dIdx].years[yIdx].months.length - 1);
+      selection = { ...selection, dayun: dIdx, year: yIdx, month: mIdx };
+    }
     localStorage.setItem(LAST_KEY, JSON.stringify(input));
     error.hidden = true;
     renderResult();
@@ -162,6 +216,12 @@ function submitForm() {
     error.hidden = false;
     error.textContent = err.message || '排盘失败';
   }
+}
+
+function switchBoundarySect(targetSect) {
+  if (!lastInput || activeSect === targetSect) return;
+  activeSect = targetSect;
+  submitForm({ preserveSelection: true });
 }
 
 function persistSaved() {
@@ -437,6 +497,7 @@ async function handleImportFile(event) {
 function openSaved(item) {
   fillForm(item.input);
   syncForm();
+  renderLiveClock();
   submitForm();
   setSavedFeedback('');
 }
@@ -483,12 +544,18 @@ function renderResult() {
   const summary = periodSummary(dayun, year, month, dates, selection.month, day, hour);
   const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars,
     [dayun.detail, year.detail, month.detail, day.detail, hour.detail]);
+  const altChart = chart.lateZiBoundary && lastInput
+    ? Object.assign(buildChart({ ...lastInput, sect: chart.sect === 2 ? 1 : 2 }), { place: chart.place })
+    : null;
   const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), (node) => node.dataset.section));
   const labelParts = [
     chart.name || '未命名',
     chart.gender,
     chart.unknownHour ? '时辰不详（估）' : (chart.longitudeMinutes == null ? '北京时间' : `${chart.place}真太阳时`)
   ];
+  if (chart.lateZiBoundary) {
+    labelParts.push(chart.sect === 1 ? '子初换日（次日日柱）' : '子正换日（当日日柱）');
+  }
 
   const copyBtn = h('button', {
     type: 'button',
@@ -497,6 +564,7 @@ function renderResult() {
     onclick: async () => {
       const text = formatChartText({
         chart,
+        altChart,
         dayun,
         year,
         month,
@@ -515,11 +583,12 @@ function renderResult() {
     }
   }, '复制排盘文本');
 
-  root.replaceChildren(
+  root.replaceChildren(...[
     h('div', { class: 'result-bar' }, [
       h('span', { class: 'result-caption' }, labelParts.join(' · ')),
       copyBtn
     ]),
+    altChart ? lateZiCompareView(chart, altChart) : null,
     h('div', { class: 'birth-line' }, chart.pillars.map((pillar, i) => h('div', {}, [
       h('span', {}, ['出生年', '出生月', '出生日', '出生时辰'][i]),
       h('b', {}, i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi)
@@ -621,7 +690,7 @@ function renderResult() {
         flowCard('流时', hour.detail, `${hour.name} ${hour.ganZhi}`)
       ])
     ])
-  );
+  ].filter(Boolean));
   root.querySelectorAll('details').forEach((node) => { node.open = expanded.has(node.dataset.section); });
   // 流月列表在手机上需要横向滚动。只移动列表，不改变页面纵向位置。
   root.querySelectorAll('.luck').forEach((list) => {
@@ -630,6 +699,49 @@ function renderResult() {
       - (list.clientWidth - active.offsetWidth) / 2;
   });
   renderSaved();
+}
+
+function lateZiCompareView(currentChart, altChart) {
+  const ziZheng = currentChart.sect === 2 ? currentChart : altChart;
+  const ziChu = currentChart.sect === 1 ? currentChart : altChart;
+  const timeDesc = currentChart.longitudeMinutes == null
+    ? `北京时间 ${currentChart.correctedText.slice(11)}`
+    : `${currentChart.place}真太阳时 ${currentChart.correctedText.slice(11)}`;
+
+  const renderOption = (targetChart, title, subtitle) => {
+    const isCurrent = targetChart.sect === currentChart.sect;
+    return h('div', { class: `boundary-card${isCurrent ? ' is-active' : ''}`, 'data-boundary-sect': String(targetChart.sect) }, [
+      h('div', { class: 'boundary-card-head' }, [
+        h('div', {}, [
+          h('strong', {}, title),
+          h('span', { class: 'boundary-sub' }, subtitle)
+        ]),
+        isCurrent
+          ? h('span', { class: 'boundary-badge' }, '当前推演中')
+          : h('button', {
+            type: 'button',
+            class: 'quiet btn-sm',
+            onclick: () => switchBoundarySect(targetChart.sect)
+          }, '切为此盘推演')
+      ]),
+      h('div', { class: 'boundary-pillars' }, targetChart.pillars.map((pillar, index) => h('div', { class: index === 2 ? 'is-diff' : '' }, [
+        h('small', {}, pillar.ganGod),
+        h('b', {}, pillar.ganZhi)
+      ]))),
+      h('div', { class: 'boundary-meta' }, `日主 ${targetChart.dayMaster}${targetChart.dayMasterElement} · 胎息 ${targetChart.taiXi}`)
+    ]);
+  };
+
+  return h('section', { class: 'boundary-box', 'data-late-zi-compare': 'true' }, [
+    h('p', { class: 'boundary-lead' }, [
+      h('strong', {}, '晚子时交界双盘对照'),
+      `：当前日时用时（${timeDesc}）落在 23:00–23:59 交界带。不预设哪派一定对，可将子正、子初两盘并排对照，切盘核对过往流年经历定盘。`
+    ]),
+    h('div', { class: 'boundary-grid' }, [
+      renderOption(ziZheng, '子正换日（00:00 换日）', '日柱算当天，时柱按次日五鼠遁'),
+      renderOption(ziChu, '子初换日（23:00 换日）', '23:00 起日柱与时柱同换次日')
+    ])
+  ]);
 }
 
 function pillarCard(pillar) {
@@ -685,7 +797,7 @@ function readForm() {
     leap: form.elements.leap.checked,
     unknownHour: form.elements.unknownHour.checked,
     placeId: form.elements.placeId.value || 'jingdezhen',
-    sect: 2,
+    sect: activeSect,
     yunSect: 1,
     longitude: null
   };
@@ -713,6 +825,7 @@ function fillForm(input) {
   form.elements.unknownHour.checked = Boolean(input.unknownHour);
   form.elements.placeId.value = input.placeId || 'jingdezhen';
   form.elements.longitude.value = input.longitude ?? '';
+  activeSect = input.sect === 1 ? 1 : 2;
 }
 
 function syncForm() {

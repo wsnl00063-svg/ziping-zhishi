@@ -30,7 +30,7 @@ function formatDayunOverview(dayunList) {
   }).join(' / ');
 }
 
-export function formatChartText({ chart, dayun, year, month, day = null, hour = null, summary, layers, note = '' }) {
+export function formatChartText({ chart, altChart = null, dayun, year, month, day = null, hour = null, summary, layers, note = '' }) {
   const clockLabel = `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`;
   const localLabel = chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）';
   const fourPillars = chart.pillars
@@ -46,7 +46,18 @@ export function formatChartText({ chart, dayun, year, month, day = null, hour = 
   lines.push(
     `钟表时间（北京）：${clockLabel}`,
     `${localLabel}：${chart.correctedText}`,
-    `时间校正：${correctionText(chart)}`,
+    `时间校正：${correctionText(chart)}`
+  );
+  if (chart.lateZiBoundary) {
+    const modeLabel = chart.sect === 1 ? '子初换日（23:00 换日，次日日柱）' : '子正换日（00:00 换日，当日日柱）';
+    lines.push(`晚子时交界：当前按${modeLabel}推演`);
+    if (altChart) {
+      const altMode = altChart.sect === 1 ? '子初换日' : '子正换日';
+      const altFour = altChart.pillars.map((pillar) => pillar.ganZhi).join('  ');
+      lines.push(`交界对照盘（${altMode}）：${altFour}（日主 ${altChart.dayMaster}${altChart.dayMasterElement}）`);
+    }
+  }
+  lines.push(
     `公历：${chart.solarText}`,
     `农历：${chart.lunarText}`,
     `年柱生肖：${chart.zodiac}｜日主：${chart.dayMaster}${chart.dayMasterElement}`,

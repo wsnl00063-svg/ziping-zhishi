@@ -85,3 +85,40 @@ test('时辰不详时导出文本标明不详且干支关系不计时柱', () =>
   assert.match(text, /（时辰不详，以下不计时柱）/);
   assert.match(text, /大运：未起运/);
 });
+
+test('晚子时交界盘导出纯文本注明换日模式并附对照盘四柱', () => {
+  const input = {
+    name: '交界盘',
+    gender: 'male',
+    calendar: 'solar',
+    year: 2026,
+    month: 12,
+    day: 12,
+    hour: 23,
+    minute: 25,
+    leap: false,
+    unknownHour: false,
+    longitude: 117.18,
+    sect: 2,
+    yunSect: 1
+  };
+  const chart = buildChart(input);
+  chart.place = '景德镇';
+  const altChart = buildChart({ ...input, sect: 1 });
+  altChart.place = '景德镇';
+  const sel = defaultSelection(chart, Date.parse('2026-12-12T23:25:00+08:00'));
+  const dayun = chart.dayun[sel.dayun];
+  const year = dayun.years[sel.year];
+  const month = year.months[sel.month];
+  const dates = solarMonthDates(year.year);
+  const days = flowDays(year.year, sel.month, chart.dayMaster, dates);
+  const day = days[sel.day];
+  const hours = flowHours(day, chart.dayMaster);
+  const hour = hours[sel.hour];
+  const summary = periodSummary(dayun, year, month, dates, sel.month, day, hour);
+  const layers = analyzePeriods(chart.pillars, [dayun.detail, year.detail, month.detail, day.detail, hour.detail]);
+  const text = formatChartText({ chart, altChart, dayun, year, month, day, hour, summary, layers });
+
+  assert.match(text, /晚子时交界：当前按子正换日（00:00 换日，当日日柱）推演/);
+  assert.match(text, /交界对照盘（子初换日）：丙午 {2}庚子 {2}辛酉 {2}戊子（日主 辛金）/);
+});
