@@ -16,6 +16,7 @@ export const PLACES = [
   { id: 'fuzhou', name: '福州', lng: 119.3 },
   { id: 'xiamen', name: '厦门', lng: 118.09 },
   { id: 'nanchang', name: '南昌', lng: 115.86 },
+  { id: 'jingdezhen', name: '景德镇', lng: 117.18 },
   { id: 'jinan', name: '济南', lng: 117.0 },
   { id: 'qingdao', name: '青岛', lng: 120.38 },
   { id: 'zhengzhou', name: '郑州', lng: 113.65 },

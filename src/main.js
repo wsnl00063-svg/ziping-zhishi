@@ -15,7 +15,7 @@ const GODS = [
 ];
 
 const SAVED_KEY = 'zipan.charts.v1';
-const LAST_KEY = 'zipan.last.v1';
+const LAST_KEY = 'zipan.last.v2';
 const ELEMENT = {
   甲: 'wood', 乙: 'wood', 寅: 'wood', 卯: 'wood',
   丙: 'fire', 丁: 'fire', 巳: 'fire', 午: 'fire',
@@ -51,7 +51,7 @@ fillForm(readLast() || {
   minute: now.minute,
   leap: false,
   unknownHour: false,
-  placeId: 'none',
+  placeId: 'jingdezhen',
   longitude: '',
   sect: 2,
   yunSect: 2
@@ -102,7 +102,7 @@ function formView() {
       check('unknownHour', '时辰不详，按正午估算')
     ]),
     h('div', { class: 'grid' }, [
-      choiceField('晚子时', 'sect', [['2', '23点后日柱仍算当天'], ['1', '23点后日柱算下一天']], 'span-3'),
+      h('p', { class: 'note span-3' }, '晚子时固定为 23 点后日柱仍算当天。'),
       choiceField('起运', 'yunSect', [['2', '算到分钟'], ['1', '只算天数']], 'span-3')
     ]),
     h('div', { class: 'actions' }, [
@@ -200,7 +200,7 @@ function renderResult() {
       fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
       fact('节气', `${chart.jie.prev} → ${chart.jie.next}`),
       fact('起运', `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${chart.yun.startHour}小时，${chart.yun.startText}`),
-      fact('时间校正', chart.unknownHour ? '时辰不详，未做真太阳时校正' : chart.deltaMinutes === 0 ? '东经 120°，未改钟表时间' : `经度校正 ${chart.deltaMinutes} 分钟`)
+      fact('时间校正', correctionText(chart))
     ]),
     h('div', { class: 'pillars' }, chart.pillars.map(pillarCard)),
     h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
@@ -312,8 +312,8 @@ function readForm() {
     minute: Number(form.elements.minute.value),
     leap: form.elements.leap.checked,
     unknownHour: form.elements.unknownHour.checked,
-    placeId: form.elements.placeId.value || 'none',
-    sect: Number(form.elements.sect.value) === 1 ? 1 : 2,
+    placeId: form.elements.placeId.value || 'jingdezhen',
+    sect: 2,
     yunSect: Number(form.elements.yunSect.value) === 1 ? 1 : 2,
     longitude: null
   };
@@ -339,9 +339,8 @@ function fillForm(input) {
   form.elements.minute.value = input.minute;
   form.elements.leap.checked = Boolean(input.leap);
   form.elements.unknownHour.checked = Boolean(input.unknownHour);
-  form.elements.placeId.value = input.placeId || 'none';
+  form.elements.placeId.value = input.placeId || 'jingdezhen';
   form.elements.longitude.value = input.longitude ?? '';
-  form.elements.sect.value = String(input.sect || 2);
   form.elements.yunSect.value = String(input.yunSect || 2);
 }
 
@@ -374,6 +373,15 @@ function readLast() {
   } catch {
     return null;
   }
+}
+
+function correctionText(chart) {
+  if (chart.unknownHour) return '时辰不详，未做真太阳时校正';
+  const place = form.elements.placeId.value === 'custom'
+    ? `东经 ${form.elements.longitude.value}°`
+    : placeById(form.elements.placeId.value).name;
+  if (chart.deltaMinutes === 0) return `${place}，未改钟表时间`;
+  return `${place}，经度校正 ${chart.deltaMinutes} 分钟`;
 }
 
 function field(label, control) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildChart, shiftClock } from '../src/chart.js';
+import { placeById } from '../src/places.js';
 
 const base = {
   name: '',
@@ -37,7 +38,7 @@ test('立春时刻换年柱和月柱', () => {
   assert.equal(after.pillars[1].ganZhi[1], '寅');
 });
 
-test('晚子时可以选择日柱算当天或算次日', () => {
+test('晚子时日柱可以算当天，换日只留在计算里', () => {
   const input = { ...base, gender: 'female', year: 1986, month: 5, day: 29, hour: 23, minute: 30 };
   const sameDay = buildChart({ ...input, sect: 2 });
   const nextDay = buildChart({ ...input, sect: 1 });
@@ -56,6 +57,15 @@ test('乌鲁木齐的真太阳时可以把巳时校正到卯时', () => {
   assert.equal(corrected.pillars[3].zhi, '卯');
   assert.equal(corrected.pillars[0].ganZhi, clock.pillars[0].ganZhi);
   assert.equal(corrected.pillars[2].ganZhi, clock.pillars[2].ganZhi);
+});
+
+test('景德镇按东经 117.18° 把钟表拨回 11 分钟', () => {
+  assert.equal(placeById('jingdezhen').lng, 117.18);
+  const chart = buildChart({ ...base, year: 1990, month: 1, day: 27, hour: 8, minute: 30, longitude: 117.18 });
+  assert.equal(chart.correctedText, '1990-01-27 08:19');
+  assert.equal(chart.deltaMinutes, -11);
+  assert.equal(chart.pillars[3].zhi, '辰');
+  assert.equal(chart.sect, 2);
 });
 
 test('时辰不详时按正午估，并且不拿经度改年月日', () => {
