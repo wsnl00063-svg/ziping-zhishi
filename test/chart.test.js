@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildChart, shiftClock } from '../src/chart.js';
+import { buildChart, defaultSelection, shiftClock } from '../src/chart.js';
 import { placeById } from '../src/places.js';
 
 const base = {
@@ -54,17 +54,19 @@ test('乌鲁木齐的真太阳时可以把巳时校正到卯时', () => {
   const clock = buildChart({ ...base, year: 1990, month: 1, day: 27, hour: 9, minute: 0, longitude: null });
   const corrected = buildChart({ ...base, year: 1990, month: 1, day: 27, hour: 9, minute: 0, longitude: 87.62 });
   assert.equal(clock.pillars[3].zhi, '巳');
-  assert.equal(corrected.correctedText, '1990-01-27 06:50');
+  assert.equal(corrected.correctedText, '1990-01-27 06:37');
   assert.equal(corrected.pillars[3].zhi, '卯');
   assert.equal(corrected.pillars[0].ganZhi, clock.pillars[0].ganZhi);
   assert.equal(corrected.pillars[2].ganZhi, clock.pillars[2].ganZhi);
 });
 
-test('景德镇按东经 117.18° 把钟表拨回 11 分钟', () => {
+test('景德镇既计经度差也计均时差', () => {
   assert.equal(placeById('jingdezhen').lng, 117.18);
   const chart = buildChart({ ...base, year: 1990, month: 1, day: 27, hour: 8, minute: 30, longitude: 117.18 });
-  assert.equal(chart.correctedText, '1990-01-27 08:19');
-  assert.equal(chart.deltaMinutes, -11);
+  assert.equal(chart.correctedText, '1990-01-27 08:06');
+  assert.ok(Math.abs(chart.longitudeMinutes + 11.28) < 0.001);
+  assert.ok(Math.abs(chart.equationMinutes + 12.65) < 0.02);
+  assert.equal(chart.deltaMinutes, -24);
   assert.equal(chart.pillars[3].zhi, '辰');
   assert.equal(chart.sect, 2);
 });
@@ -105,7 +107,7 @@ test('农历正月初一换回同一张公历盘', () => {
   assert.deepEqual(lunar.pillars.map((item) => item.ganZhi), solar.pillars.map((item) => item.ganZhi));
   const shifted = buildChart({ ...base, calendar: 'lunar', year: 1990, month: 1, day: 1, hour: 9, minute: 0, longitude: 87.62 });
   assert.equal(shifted.clockText, '1990-01-27 09:00');
-  assert.equal(shifted.correctedText, '1990-01-27 06:50');
+  assert.equal(shifted.correctedText, '1990-01-27 06:37');
   assert.equal(shifted.pillars[3].zhi, '卯');
 });
 
@@ -121,4 +123,91 @@ test('钟表校正跨过午夜时日期跟着变', () => {
     hour: 23,
     minute: 40
   });
+});
+
+test('同一北京时间跨经度不改变交节、年柱生肖、起运顺逆与大运', () => {
+  // 2026 年立春为 04:02:08。分别令地方时跨到节前和节后。
+  const birth = { ...base, year: 2026, month: 2, day: 4, hour: 4, yunSect: 1 };
+  for (const [minute, longitude, year, month, zodiac, forward] of [
+    [2, 135, '乙巳', '己丑', '蛇', false],
+    [8, 117.18, '丙午', '庚寅', '马', true],
+    [8, 87.62, '丙午', '庚寅', '马', true]
+  ]) {
+    const standard = buildChart({ ...birth, minute });
+    const local = buildChart({ ...birth, minute, longitude });
+    assert.deepEqual(local.pillars.slice(0, 2).map(p => p.ganZhi), [year, month]);
+    assert.equal(local.zodiac, zodiac);
+    assert.equal(standard.zodiac, zodiac);
+    assert.equal(local.yun.forward, forward);
+    assert.deepEqual(local.yun, standard.yun);
+    assert.deepEqual(local.jie, standard.jie);
+    assert.equal(local.taiYuan, standard.taiYuan);
+    assert.equal(local.dayun[1].ganZhi, standard.dayun[1].ganZhi);
+    if (longitude === 117.18) {
+      assert.equal(local.correctedText, '2026-02-04 03:42');
+      assert.equal(local.jie.prev, '立春 2026-02-04 04:02:08');
+      assert.equal(local.mingGong, standard.mingGong);
+      assert.equal(local.shenGong, standard.shenGong);
+    }
+    if (longitude === 87.62) assert.equal(local.pillars[3].zhi, '丑');
+  }
+});
+
+test('普通交节也使用钟表时间，分钟法起运不因出生地变化', () => {
+  const birth = { ...base, gender: 'female', year: 2026, month: 12, day: 7, hour: 10, minute: 54 };
+  const standard = buildChart(birth);
+  const local = buildChart({ ...birth, longitude: 87.62 });
+  assert.equal(local.pillars[1].ganZhi, '庚子');
+  assert.equal(local.pillars[3].zhi, '辰');
+  assert.deepEqual(local.yun, standard.yun);
+  assert.equal(local.reading.monthText, standard.reading.monthText);
+});
+
+test('校正前后跨午夜时，十神、星运和胎息统一用校正后的日干', () => {
+  const birth = { ...base, year: 2026, month: 2, day: 5, hour: 0, minute: 25 };
+  const chart = buildChart({ ...birth, longitude: 117.18 });
+  const reference = buildChart({ ...birth, day: 4, hour: 23, minute: 59 });
+  assert.equal(chart.correctedText, '2026-02-04 23:59');
+  assert.equal(chart.solarText, '2026-02-05 00:25');
+  assert.equal(chart.dayMaster, '己');
+  assert.deepEqual(chart.pillars, reference.pillars);
+  assert.equal(chart.taiXi, reference.taiXi);
+  assert.deepEqual(chart.reading, reference.reading);
+  assert.deepEqual(chart.yun, buildChart(birth).yun);
+});
+
+test('真太阳时支持正均时差，东经 120° 和不校正各有自己的含义', () => {
+  const birth = { ...base, year: 2026, month: 11, day: 3, hour: 23, minute: 55 };
+  const noCorrection = buildChart(birth);
+  const apparent = buildChart({ ...birth, longitude: 120 });
+  assert.equal(noCorrection.correctedText, noCorrection.clockText);
+  assert.equal(noCorrection.equationMinutes, 0);
+  assert.ok(Math.abs(apparent.equationMinutes - 16.45) < 0.02);
+  assert.equal(apparent.correctedText, '2026-11-04 00:11');
+  assert.equal(apparent.pillars[2].ganZhi, '壬午');
+});
+
+test('流月定位以北京时间交节的秒为界，过元旦仍在同一个流年', () => {
+  const chart = buildChart({ ...base, year: 1997, month: 7, day: 1, hour: 12, minute: 0 });
+  for (const [time, year, month] of [
+    ['2026-12-07T10:52:31', '丙午', '己亥'],
+    ['2026-12-07T10:52:32', '丙午', '庚子'],
+    ['2026-12-12T21:00:00', '丙午', '庚子'],
+    ['2027-01-01T00:00:00', '丙午', '庚子'],
+    ['2027-01-05T22:09:58', '丙午', '辛丑'],
+    ['2027-02-04T09:46:17', '丙午', '辛丑'],
+    ['2027-02-04T09:46:18', '丁未', '壬寅']
+  ]) {
+    const selected = defaultSelection(chart, Date.parse(time + '+08:00'));
+    const annual = chart.dayun[selected.dayun].years[selected.year];
+    assert.equal(annual.ganZhi, year, time);
+    assert.equal(annual.months[selected.month].ganZhi, month, time);
+  }
+});
+
+test('出生当年即起运时，空童限不会成为可选项', () => {
+  const chart = buildChart({ ...base, year: 2026, month: 8, day: 7, hour: 19, minute: 0, yunSect: 1 });
+  assert.ok(chart.dayun.every(period => period.years.length > 0));
+  const initial = defaultSelection(chart, Date.UTC(2026, 11, 12));
+  assert.equal(chart.dayun[initial.dayun].years[initial.year].months[initial.month].ganZhi, '庚子');
 });

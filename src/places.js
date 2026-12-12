@@ -1,5 +1,5 @@
 export const PLACES = [
-  { id: 'none', name: '不校正（东经 120°）', lng: null },
+  { id: 'none', name: '不校正（北京时间）', lng: null },
   { id: 'beijing', name: '北京', lng: 116.41 },
   { id: 'tianjin', name: '天津', lng: 117.2 },
   { id: 'shanghai', name: '上海', lng: 121.47 },

@@ -1,4 +1,4 @@
-import { beijingNow, buildChart } from './chart.js';
+import { beijingNow, buildChart, defaultSelection } from './chart.js';
 import { PLACES, placeById } from './places.js';
 import { luckRelation } from './zhenquan.js';
 
@@ -29,7 +29,7 @@ const app = document.querySelector('#app');
 const now = beijingNow();
 let saved = readSaved();
 let lastChart = null;
-let selection = { dayun: 1, year: 0, month: 0 };
+let selection;
 
 app.append(
   header(),
@@ -103,7 +103,7 @@ function formView() {
       check('unknownHour', '时辰不详，按正午估算')
     ]),
     h('div', { class: 'grid' }, [
-      h('p', { class: 'note span-3' }, '晚子时固定为 23 点后日柱仍算当天。起运按子平旧法，三日折一岁。')
+      h('p', { class: 'note span-3' }, '输入北京时间。年柱、月柱和起运按北京时间交节。选出生地后，日柱和时柱按真太阳时排，23 点后日柱仍算当天。')
     ]),
     h('div', { class: 'actions' }, [
       h('button', { type: 'submit' }, '排盘'),
@@ -131,7 +131,7 @@ function resultNode() {
 
 function footer() {
   return h('footer', {}, [
-    '判断只取《子平真诠》原著的月令用神：财官印食顺用，煞伤劫刃逆用，再看成破。不采用后来的扶抑、调候，也不用神煞、星座或宅命卦。不判断健康、婚姻、官司或财运。真太阳时只按经度把钟表时间换成分钟，没有加入均时差。起运按三日折一岁。数据只存在这台浏览器里。',
+    '判断只取《子平真诠》原著的月令用神：财官印食顺用，煞伤劫刃逆用，再看成破。不采用后来的扶抑、调候，也不用神煞、星座或宅命卦。不判断健康、婚姻、官司或财运。真太阳时按出生地经度和当时的均时差校正。起运按三日折一岁。数据只存在这台浏览器里。',
     h('form', { method: 'post', action: '/logout', class: 'logout' }, [
       h('button', { type: 'submit', class: 'quiet' }, '退出登录')
     ])
@@ -143,6 +143,7 @@ function submitForm() {
   try {
     const input = readForm();
     lastChart = buildChart(input);
+    lastChart.place = input.placeId === 'custom' ? `经度 ${input.longitude}°` : placeById(input.placeId).name;
     selection = defaultSelection(lastChart);
     localStorage.setItem(LAST_KEY, JSON.stringify(input));
     error.hidden = true;
@@ -191,14 +192,14 @@ function renderResult() {
     h('div', { class: 'facts' }, [
       fact('盘主', chart.name || '未命名'),
       fact('性别', chart.gender),
-      fact('钟表时间', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
-      fact('用来排盘的时间', chart.correctedText),
+      fact('钟表时间（北京）', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
+      fact(chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）', chart.correctedText),
       fact('公历', chart.solarText),
       fact('农历', chart.lunarText),
       fact('年柱生肖', chart.zodiac),
       fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
-      fact('节气', `${chart.jie.prev} → ${chart.jie.next}`),
-      fact('起运', yunText(chart)),
+      fact('节气（北京）', `${chart.jie.prev} → ${chart.jie.next}`),
+      fact('起运（北京）', yunText(chart)),
       fact('时间校正', correctionText(chart))
     ]),
     h('div', { class: 'pillars' }, chart.pillars.map(pillarCard)),
@@ -235,7 +236,7 @@ function renderResult() {
       () => { selection.month = index; renderResult(); }
     ))),
     h('div', { class: 'block' }, [
-      h('h2', {}, '当前大运、流年、流月'),
+      h('h2', {}, '所选大运、流年、流月'),
       h('div', { class: 'flow-cards' }, [
         flowCard('大运', dayun.detail, dayun.ganZhi, chart.reading),
         flowCard('流年', year.detail, year.ganZhi, chart.reading),
@@ -243,6 +244,12 @@ function renderResult() {
       ])
     ])
   );
+  // 流月列表在手机上需要横向滚动。只移动列表，不改变页面纵向位置。
+  root.querySelectorAll('.luck').forEach((list) => {
+    const active = list.querySelector('[aria-pressed="true"]');
+    if (active) list.scrollLeft = active.getBoundingClientRect().left - list.getBoundingClientRect().left
+      - (list.clientWidth - active.offsetWidth) / 2;
+  });
   renderSaved();
 }
 
@@ -313,18 +320,6 @@ function luckButton(title, sub, pressed, onclick) {
   return h('button', { type: 'button', 'aria-pressed': pressed ? 'true' : 'false', onclick }, [title, h('small', {}, sub)]);
 }
 
-function defaultSelection(chart) {
-  const current = beijingNow().year;
-  let dayun = chart.dayun.findIndex((item) => item.ganZhi && item.ganZhi !== '童限');
-  if (dayun < 0) dayun = 0;
-  const living = chart.dayun.findIndex((item) => current >= item.startYear && current <= item.endYear);
-  if (living >= 0) dayun = living;
-  const years = chart.dayun[dayun].years;
-  let year = years.findIndex((item) => item.year === current);
-  if (year < 0) year = 0;
-  return { dayun, year, month: 0 };
-}
-
 function readForm() {
   const input = {
     name: form.elements.name.value.trim(),
@@ -344,7 +339,7 @@ function readForm() {
   };
   if (![input.year, input.month, input.day, input.hour, input.minute].every(Number.isFinite)) throw new Error('年月日时分要填数字。');
   if (!input.unknownHour && input.placeId === 'custom') {
-    const longitude = Number(form.elements.longitude.value);
+    const longitude = form.elements.longitude.valueAsNumber;
     if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) throw new Error('手填经度要在 -180 到 180 之间。');
     input.longitude = longitude;
   } else if (!input.unknownHour) {
@@ -379,6 +374,7 @@ function syncForm() {
   form.elements.minute.disabled = unknown;
   form.elements.placeId.disabled = unknown;
   form.elements.longitude.disabled = unknown || !custom;
+  form.elements.longitude.required = !unknown && custom;
   app.querySelector('[data-longitude-row]').hidden = !custom;
 }
 
@@ -400,12 +396,10 @@ function readLast() {
 }
 
 function correctionText(chart) {
-  if (chart.unknownHour) return '时辰不详，未做真太阳时校正';
-  const place = form.elements.placeId.value === 'custom'
-    ? `东经 ${form.elements.longitude.value}°`
-    : placeById(form.elements.placeId.value).name;
-  if (chart.deltaMinutes === 0) return `${place}，未改钟表时间`;
-  return `${place}，经度校正 ${chart.deltaMinutes} 分钟`;
+  if (chart.unknownHour) return '时辰不详，按北京时间正午估算';
+  if (chart.longitudeMinutes == null) return '不校正，沿用北京时间';
+  const signed = (minutes) => (minutes >= 0 ? '+' : '') + minutes.toFixed(2);
+  return `${chart.place}，经度差 ${signed(chart.longitudeMinutes)} 分钟，均时差 ${signed(chart.equationMinutes)} 分钟`;
 }
 
 function field(label, control) {

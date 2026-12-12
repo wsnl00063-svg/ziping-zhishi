@@ -1,11 +1,12 @@
 import { Lunar, LunarUtil, Solar } from 'lunar-javascript';
+import { equationOfTime } from './solar-time.js';
 import { judgeChart } from './zhenquan.js';
 
 const JIE = ['立春', '惊蛰', '清明', '立夏', '芒种', '小暑', '立秋', '白露', '寒露', '立冬', '大雪', '小寒'];
 const ELEMENTS = ['木', '火', '土', '金', '水'];
 
 export function shiftClock(parts, deltaMinutes) {
-  const utc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) + Math.round(deltaMinutes) * 60000;
+  const utc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) + deltaMinutes * 60000;
   const date = new Date(utc);
   return {
     year: date.getUTCFullYear(),
@@ -69,24 +70,16 @@ function pillarFromGanZhi(ganZhi, dayGan) {
   };
 }
 
-function natalPillar(eight, key) {
-  const cap = key[0].toUpperCase() + key.slice(1);
-  const gan = eight[`get${cap}Gan`]();
-  const zhi = eight[`get${cap}Zhi`]();
-  const hideGan = eight[`get${cap}HideGan`]();
-  return {
-    key,
-    ganZhi: eight[`get${cap}`](),
-    gan,
-    zhi,
-    ganGod: eight[`get${cap}ShiShenGan`](),
-    hide: hideGan.map((item, index) => ({ gan: item, god: eight[`get${cap}ShiShenZhi`]()[index] })),
-    starLuck: eight[`get${cap}DiShi`](),
-    selfSeat: changSheng(gan, zhi),
-    void: eight[`get${cap}XunKong`](),
-    nayin: eight[`get${cap}NaYin`](),
-    element: eight[`get${cap}WuXing`]()
-  };
+// 命宫、身宫同时使用节令年月与当地时支。按 lunar-javascript 1.7.9
+// EightChar 的宫位算法组合，避免把经度校正后的年月带进来。
+function palaces(yearGan, monthZhi, timeZhi) {
+  const month = LunarUtil.MONTH_ZHI.indexOf(monthZhi);
+  const sum = month + LunarUtil.MONTH_ZHI.indexOf(timeZhi);
+  const ming = sum >= 14 ? 26 - sum : 14 - sum;
+  const shen = (month + LunarUtil.ZHI.indexOf(timeZhi) - 1) % 12 + 1;
+  const stem = LunarUtil.GAN.indexOf(yearGan) * 2;
+  const palace = (i) => LunarUtil.GAN[(stem + i - 1) % 10 + 1] + LunarUtil.MONTH_ZHI[i];
+  return { mingGong: palace(ming), shenGong: palace(shen) };
 }
 
 function elementCount(pillars) {
@@ -137,23 +130,31 @@ export function buildChart(input) {
     }
   }
   const longitude = input.unknownHour ? null : input.longitude;
-  const delta = longitude == null ? 0 : (longitude - 120) * 4;
-  const corrected = shiftClock(clock, delta);
-  let solar;
-  try {
-    solar = Solar.fromYmdHms(corrected.year, corrected.month, corrected.day, corrected.hour, corrected.minute, 0);
-  } catch (error) {
-    throw new Error(DATE_ERROR);
+  if (longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+    throw new Error('手填经度要在 -180 到 180 之间。');
   }
+  // 出生瞬间、交节和起运统一用北京时间。真太阳时只用于日、时两柱。
+  const solar = Solar.fromYmdHms(clock.year, clock.month, clock.day, clock.hour, clock.minute, 0);
   const lunar = solar.getLunar();
-  const eight = lunar.getEightChar();
-  eight.setSect(input.sect === 1 ? 1 : 2);
+  const civil = lunar.getEightChar();
+  const longitudeMinutes = longitude == null ? 0 : (longitude - 120) * 4;
+  const equationMinutes = longitude == null ? 0 : equationOfTime(solar);
+  const delta = longitudeMinutes + equationMinutes;
+  // 不预先四舍五入到整分，否则真太阳时 22:59:50 会被算作子时。
+  const corrected = shiftClock(clock, delta);
+  const local = Solar.fromYmdHms(corrected.year, corrected.month, corrected.day, corrected.hour, corrected.minute, 0)
+    .getLunar().getEightChar();
+  local.setSect(input.sect === 1 ? 1 : 2);
   const gender = input.gender === 'female' ? 0 : 1;
-  const yun = eight.getYun(gender, input.yunSect === 1 ? 1 : 2);
-  const keys = ['year', 'month', 'day', 'time'];
-  const pillars = keys.map((key) => natalPillar(eight, key));
+  const yun = civil.getYun(gender, input.yunSect === 1 ? 1 : 2);
+  const dayGan = local.getDayGan();
+  const columns = { year: civil.getYear(), month: civil.getMonth(), day: local.getDay(), time: local.getTime() };
+  const pillars = Object.entries(columns).map(([key, ganZhi]) => {
+    const pillar = pillarFromGanZhi(ganZhi, dayGan);
+    if (key === 'day') pillar.ganGod = '日主';
+    return { key, ...pillar };
+  });
   const reading = judgeChart(pillars);
-  const dayGan = eight.getDayGan();
   const dayun = yun.getDaYun(8).map((item) => {
     const ganZhi = item.getGanZhi();
     const detail = pillarFromGanZhi(ganZhi, dayGan);
@@ -186,27 +187,28 @@ export function buildChart(input) {
   return {
     name: String(input.name || '').trim(),
     gender: gender === 1 ? '男' : '女',
-    sect: eight.getSect(),
+    sect: local.getSect(),
     yunSect: input.yunSect === 1 ? 1 : 2,
     unknownHour: Boolean(input.unknownHour),
     sourceCalendar: lunarCalendar ? 'lunar' : 'solar',
     clockText: formatClock(clock),
     correctedText: formatClock(corrected),
     corrected,
+    longitudeMinutes: longitude == null ? null : longitudeMinutes,
+    equationMinutes,
     deltaMinutes: Math.round(delta),
     solarText: solar.toYmdHms().slice(0, 16),
     lunarText: lunar.toString(),
-    zodiac: lunar.getYearShengXiaoByLiChun(),
+    zodiac: LunarUtil.SHENGXIAO[LunarUtil.ZHI.indexOf(pillars[0].zhi)],
     dayMaster: dayGan,
     dayMasterElement: LunarUtil.WU_XING_GAN[dayGan],
     jie: {
-      prev: `${prev.getName()} ${prev.getSolar().toYmdHms().slice(0, 16)}`,
-      next: `${next.getName()} ${next.getSolar().toYmdHms().slice(0, 16)}`
+      prev: `${prev.getName()} ${prev.getSolar().toYmdHms()}`,
+      next: `${next.getName()} ${next.getSolar().toYmdHms()}`
     },
-    taiYuan: eight.getTaiYuan(),
-    taiXi: eight.getTaiXi(),
-    mingGong: eight.getMingGong(),
-    shenGong: eight.getShenGong(),
+    taiYuan: civil.getTaiYuan(),
+    taiXi: local.getTaiXi(),
+    ...palaces(pillars[0].gan, pillars[1].zhi, pillars[3].zhi),
     elements: elementCount(pillars),
     pillars,
     reading,
@@ -218,6 +220,24 @@ export function buildChart(input) {
       startHour: yun.getStartHour(),
       startText: yun.getStartSolar().toYmdHms().slice(0, 16)
     },
-    dayun
+    dayun: dayun.filter((item) => item.years.length > 0)
   };
+}
+
+// 用当前北京时间的精确节令定位，避免按公历元旦换流年、每次选到寅月。
+// 超出这张盘的年份范围时沿用首个正式大运的起点。
+export function defaultSelection(chart, now = Date.now()) {
+  const clock = beijingNow(now);
+  const lunar = Solar.fromYmdHms(clock.year, clock.month, clock.day, clock.hour, clock.minute,
+    new Date(now).getUTCSeconds()).getLunar();
+  const monthGz = lunar.getMonthInGanZhiExact();
+  const solarYear = clock.year - (clock.month <= 2 && '子丑'.includes(monthGz[1]) ? 1 : 0);
+  const dayun = chart.dayun.findIndex((item) => solarYear >= item.startYear && solarYear <= item.endYear);
+  if (dayun < 0) {
+    return { dayun: Math.max(0, chart.dayun.findIndex((item) => item.detail)), year: 0, month: 0 };
+  }
+  const years = chart.dayun[dayun].years;
+  const year = years.findIndex((item) => item.year === solarYear);
+  const month = years[year].months.findIndex((item) => item.ganZhi === monthGz);
+  return { dayun, year, month: Math.max(0, month) };
 }
