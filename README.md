@@ -28,3 +28,11 @@ npm run dev
 - 打开或重新排盘时自动选中当前流年、流月。每个流年从立春至次年立春，元旦不换流年。当前时间超出盘面年份时，默认展示首个正式大运的首年寅月。
 - 时辰不详时按当天 12:00 估算，并标成“估”，这时不用经度改时间。图表和起运仍按估时排，核对干支关系时仅纳入年、月、日三柱。
 - 记下的盘只存在这台浏览器的 localStorage，没有账号，也不会上传。
+
+## 自动发布
+
+在现有 Worker `z-yulanbot` 的 Settings → Builds 中连接此仓库。生产分支选 `main`，关闭其他分支的预览构建。根目录为仓库根目录，构建命令留空，部署命令填 `npm run deploy`。
+
+脚本只接受 Workers Builds 提供的 `main` 提交。Wrangler 上传前运行测试和前端构建，成功后将本次生成的版本切到线上。登录密码 `SITE_PASSWORD`、域名和触发器仍在 Cloudflare 管理。可在 Deployments 中查看历史或回滚。
+
+本地用 `npx wrangler versions upload --dry-run` 验证测试、构建和打包，不会发布。
