@@ -1,0 +1,418 @@
+import { beijingNow, buildChart } from './chart.js';
+import { PLACES, placeById } from './places.js';
+
+const GODS = [
+  ['比肩', '同五行，同阴阳'],
+  ['劫财', '同五行，异阴阳'],
+  ['食神', '我生的，同阴阳'],
+  ['伤官', '我生的，异阴阳'],
+  ['偏财', '我克的，同阴阳'],
+  ['正财', '我克的，异阴阳'],
+  ['七杀', '克我的，同阴阳'],
+  ['正官', '克我的，异阴阳'],
+  ['偏印', '生我的，同阴阳'],
+  ['正印', '生我的，异阴阳']
+];
+
+const SAVED_KEY = 'zipan.charts.v1';
+const LAST_KEY = 'zipan.last.v1';
+const ELEMENT = {
+  甲: 'wood', 乙: 'wood', 寅: 'wood', 卯: 'wood',
+  丙: 'fire', 丁: 'fire', 巳: 'fire', 午: 'fire',
+  戊: 'earth', 己: 'earth', 辰: 'earth', 戌: 'earth', 丑: 'earth', 未: 'earth',
+  庚: 'metal', 辛: 'metal', 申: 'metal', 酉: 'metal',
+  壬: 'water', 癸: 'water', 亥: 'water', 子: 'water'
+};
+
+const app = document.querySelector('#app');
+const now = beijingNow();
+let saved = readSaved();
+let lastChart = null;
+let selection = { dayun: 1, year: 0, month: 0 };
+
+app.append(
+  header(),
+  formView(),
+  errorNode(),
+  savedView(),
+  resultNode(),
+  footer()
+);
+
+const form = app.querySelector('form');
+fillForm(readLast() || {
+  name: '',
+  gender: 'male',
+  calendar: 'solar',
+  year: now.year,
+  month: now.month,
+  day: now.day,
+  hour: now.hour,
+  minute: now.minute,
+  leap: false,
+  unknownHour: false,
+  placeId: 'none',
+  longitude: '',
+  sect: 2,
+  yunSect: 2
+});
+syncForm();
+submitForm();
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  submitForm();
+});
+form.addEventListener('change', syncForm);
+app.querySelector('[data-save]').addEventListener('click', saveCurrent);
+app.querySelector('[data-clear]').addEventListener('click', () => {
+  saved = [];
+  localStorage.removeItem(SAVED_KEY);
+  renderSaved();
+});
+
+function header() {
+  return h('header', { class: 'masthead' }, [
+    h('div', {}, [
+      h('div', { class: 'mark' }, '盘'),
+      h('h1', {}, '自用排盘'),
+      h('p', { class: 'lede' }, '按出生时间排出四柱、大运、流年和流月。干支只作历法结构，页面不写吉凶。')
+    ])
+  ]);
+}
+
+function formView() {
+  return h('form', { class: 'sheet' }, [
+    h('div', { class: 'grid' }, [
+      h('div', { class: 'span-2' }, [field('称呼，可不填', h('input', { name: 'name', maxlength: '24', placeholder: '例如：自己' }))]),
+      choiceField('性别', 'gender', [['male', '男'], ['female', '女']], 'span-2'),
+      choiceField('历法', 'calendar', [['solar', '公历'], ['lunar', '农历']], 'span-2'),
+      field('年', h('input', { name: 'year', type: 'number', min: '1900', max: '2100', required: 'true' })),
+      field('月', h('input', { name: 'month', type: 'number', min: '1', max: '12', required: 'true' })),
+      field('日', h('input', { name: 'day', type: 'number', min: '1', max: '31', required: 'true' })),
+      field('时', h('input', { name: 'hour', type: 'number', min: '0', max: '23', required: 'true' })),
+      field('分', h('input', { name: 'minute', type: 'number', min: '0', max: '59', required: 'true' })),
+      field('出生地', h('select', { name: 'placeId' }, PLACES.map((place) => h('option', { value: place.id }, place.name)).concat(h('option', { value: 'custom' }, '手填经度'))))
+    ]),
+    h('div', { class: 'grid', 'data-longitude-row': 'true' }, [
+      h('div', { class: 'span-2' }, [field('东经', h('input', { name: 'longitude', type: 'number', min: '-180', max: '180', step: '0.01', placeholder: '手填时填写' }))])
+    ]),
+    h('div', { class: 'checks' }, [
+      check('leap', '农历闰月', { 'data-leap': 'true' }),
+      check('unknownHour', '时辰不详，按正午估算')
+    ]),
+    h('div', { class: 'grid' }, [
+      choiceField('晚子时', 'sect', [['2', '23点后日柱仍算当天'], ['1', '23点后日柱算下一天']], 'span-3'),
+      choiceField('起运', 'yunSect', [['2', '算到分钟'], ['1', '只算天数']], 'span-3')
+    ]),
+    h('div', { class: 'actions' }, [
+      h('button', { type: 'submit' }, '排盘'),
+      h('button', { type: 'button', class: 'quiet', 'data-save': 'true' }, '记在这台浏览器')
+    ])
+  ]);
+}
+
+function savedView() {
+  const node = h('section', { class: 'saved' }, [
+    h('h2', {}, '记在本地的盘'),
+    h('div', { class: 'saved-list', 'data-saved': 'true' }),
+    h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'quiet', 'data-clear': 'true' }, '清空')])
+  ]);
+  return node;
+}
+
+function errorNode() {
+  return h('p', { class: 'error', 'data-error': 'true', hidden: 'true' });
+}
+
+function resultNode() {
+  return h('section', { class: 'result', 'data-result': 'true' });
+}
+
+function footer() {
+  return h('footer', {}, '四柱、十神、藏干、大运和流年描述的是历法结构，不判断健康、婚姻、官司或财运。神煞按常见口诀标在干支上，各家取法并不相同。真太阳时只按经度把钟表时间换成分钟，没有加入均时差。宅命卦按公历年份对照，不参与四柱。数据只存在这台浏览器里。');
+}
+
+function submitForm() {
+  const error = app.querySelector('[data-error]');
+  try {
+    const input = readForm();
+    lastChart = buildChart(input);
+    selection = defaultSelection(lastChart);
+    localStorage.setItem(LAST_KEY, JSON.stringify(input));
+    error.hidden = true;
+    renderResult();
+  } catch (err) {
+    error.hidden = false;
+    error.textContent = err.message || '排盘失败';
+  }
+}
+
+function saveCurrent() {
+  if (!lastChart) submitForm();
+  if (!lastChart) return;
+  const input = readForm();
+  saved = [{ id: String(Date.now()), savedAt: Date.now(), input }, ...saved].slice(0, 24);
+  localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+  renderSaved();
+}
+
+function renderSaved() {
+  const list = app.querySelector('[data-saved]');
+  list.replaceChildren();
+  if (!saved.length) {
+    list.append('还没有记下的盘。');
+    return;
+  }
+  saved.forEach((item) => {
+    const label = `${item.input.name || '未命名'} · ${item.input.year}-${item.input.month}-${item.input.day}`;
+    list.append(h('button', { type: 'button', onclick: () => openSaved(item) }, label));
+  });
+}
+
+function openSaved(item) {
+  fillForm(item.input);
+  syncForm();
+  submitForm();
+}
+
+function renderResult() {
+  const chart = lastChart;
+  const root = app.querySelector('[data-result]');
+  const dayun = chart.dayun[selection.dayun];
+  const year = dayun.years[selection.year];
+  const month = year.months[selection.month];
+  root.replaceChildren(
+    h('div', { class: 'facts' }, [
+      fact('盘主', chart.name || '未命名'),
+      fact('性别', chart.gender),
+      fact('钟表时间', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
+      fact('用来排盘的时间', chart.correctedText),
+      fact('公历', chart.solarText),
+      fact('农历', chart.lunarText),
+      fact('年柱生肖', chart.zodiac),
+      fact('星座', `${chart.sign}座`),
+      fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
+      fact('节气', `${chart.jie.prev} → ${chart.jie.next}`),
+      fact('起运', `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${chart.yun.startHour}小时，${chart.yun.startText}`),
+      fact('时间校正', chart.unknownHour ? '时辰不详，未做真太阳时校正' : chart.deltaMinutes === 0 ? '东经 120°，未改钟表时间' : `经度校正 ${chart.deltaMinutes} 分钟`)
+    ]),
+    h('div', { class: 'pillars' }, chart.pillars.map(pillarCard)),
+    h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
+      item.name,
+      h('b', {}, String(item.count)),
+      h('div', { class: 'bar' }, [h('i', { style: `width:${Math.min(100, item.count * 12)}%` })])
+    ]))),
+    h('div', { class: 'extra' }, [
+      fact('胎元', chart.taiYuan),
+      fact('胎息', chart.taiXi),
+      fact('命宫', chart.mingGong),
+      fact('身宫', chart.shenGong),
+      fact('宅命卦', `${chart.trigram.name} · ${chart.trigram.group}`)
+    ]),
+    h('p', { class: 'note' }, '五行个数把天干和藏干各计一次。星运是日主在该地支的十二长生，自坐是本柱天干在本柱地支的十二长生。'),
+    h('p', { class: 'note' }, GODS.map(([name, line]) => `${name}：${line}`).join('。') + '。'),
+    luckBlock('大运', chart.dayun.map((item, index) => luckButton(
+      `${item.ganZhi}`,
+      `${item.startYear}–${item.endYear} · ${item.startAge}岁`,
+      index === selection.dayun,
+      () => { selection = { dayun: index, year: 0, month: 0 }; renderResult(); }
+    ))),
+    luckBlock('流年', dayun.years.map((item, index) => luckButton(
+      item.ganZhi,
+      `${item.year} · ${item.age}岁`,
+      index === selection.year,
+      () => { selection.year = index; selection.month = 0; renderResult(); }
+    ))),
+    luckBlock('流月', year.months.map((item, index) => luckButton(
+      item.ganZhi,
+      item.name,
+      index === selection.month,
+      () => { selection.month = index; renderResult(); }
+    ))),
+    h('div', { class: 'block' }, [
+      h('h2', {}, '当前大运、流年、流月'),
+      h('div', { class: 'flow-cards' }, [
+        flowCard('大运', dayun.detail, dayun.ganZhi),
+        flowCard('流年', year.detail, year.ganZhi),
+        flowCard('流月', month.detail, `${month.name} ${month.ganZhi}`)
+      ])
+    ])
+  );
+  renderSaved();
+}
+
+function pillarCard(pillar) {
+  return h('article', { class: 'pillar' }, [
+    h('div', { class: 'god' }, pillar.ganGod),
+    h('div', { class: `char ${ELEMENT[pillar.gan]}` }, pillar.gan),
+    h('div', { class: `char ${ELEMENT[pillar.zhi]}` }, pillar.zhi),
+    h('div', { class: 'meta' }, [
+      meta('藏干', pillar.hide.map((item) => `${item.gan}${item.god}`).join(' ')),
+      meta('星运', pillar.starLuck),
+      meta('自坐', pillar.selfSeat),
+      meta('空亡', pillar.void),
+      meta('纳音', pillar.nayin),
+      h('div', {}, [h('span', {}, '神煞'), h('div', { class: 'stars' }, pillar.stars.length ? pillar.stars.map((star) => h('i', {}, star)) : '—')])
+    ])
+  ]);
+}
+
+function flowCard(label, detail, title) {
+  if (!detail) return h('article', { class: 'pillar' }, [h('div', { class: 'god' }, label), h('div', { class: 'char' }, '童限'), h('p', { class: 'note' }, '这一段还没有大运干支。')]);
+  return h('article', { class: 'pillar' }, [
+    h('div', { class: 'god' }, `${label} · ${detail.ganGod}`),
+    h('div', { class: `char ${ELEMENT[detail.gan]}` }, detail.gan),
+    h('div', { class: `char ${ELEMENT[detail.zhi]}` }, detail.zhi),
+    h('div', { class: 'meta' }, [
+      meta('干支', title),
+      meta('藏干', detail.hide.map((item) => `${item.gan}${item.god}`).join(' ')),
+      meta('星运', detail.starLuck),
+      meta('自坐', detail.selfSeat),
+      meta('空亡', detail.void),
+      meta('纳音', detail.nayin)
+    ])
+  ]);
+}
+
+function luckBlock(title, buttons) {
+  return h('div', { class: 'block' }, [h('h2', {}, title), h('div', { class: 'luck' }, buttons)]);
+}
+
+function luckButton(title, sub, pressed, onclick) {
+  return h('button', { type: 'button', 'aria-pressed': pressed ? 'true' : 'false', onclick }, [title, h('small', {}, sub)]);
+}
+
+function defaultSelection(chart) {
+  const current = beijingNow().year;
+  let dayun = chart.dayun.findIndex((item) => item.ganZhi && item.ganZhi !== '童限');
+  if (dayun < 0) dayun = 0;
+  const living = chart.dayun.findIndex((item) => current >= item.startYear && current <= item.endYear);
+  if (living >= 0) dayun = living;
+  const years = chart.dayun[dayun].years;
+  let year = years.findIndex((item) => item.year === current);
+  if (year < 0) year = 0;
+  return { dayun, year, month: 0 };
+}
+
+function readForm() {
+  const input = {
+    name: form.elements.name.value.trim(),
+    gender: form.elements.gender.value === 'female' ? 'female' : 'male',
+    calendar: form.elements.calendar.value === 'lunar' ? 'lunar' : 'solar',
+    year: Number(form.elements.year.value),
+    month: Number(form.elements.month.value),
+    day: Number(form.elements.day.value),
+    hour: Number(form.elements.hour.value),
+    minute: Number(form.elements.minute.value),
+    leap: form.elements.leap.checked,
+    unknownHour: form.elements.unknownHour.checked,
+    placeId: form.elements.placeId.value || 'none',
+    sect: Number(form.elements.sect.value) === 1 ? 1 : 2,
+    yunSect: Number(form.elements.yunSect.value) === 1 ? 1 : 2,
+    longitude: null
+  };
+  if (![input.year, input.month, input.day, input.hour, input.minute].every(Number.isFinite)) throw new Error('年月日时分要填数字。');
+  if (!input.unknownHour && input.placeId === 'custom') {
+    const longitude = Number(form.elements.longitude.value);
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) throw new Error('手填经度要在 -180 到 180 之间。');
+    input.longitude = longitude;
+  } else if (!input.unknownHour) {
+    input.longitude = placeById(input.placeId).lng;
+  }
+  return input;
+}
+
+function fillForm(input) {
+  form.elements.name.value = input.name || '';
+  form.elements.gender.value = input.gender === 'female' ? 'female' : 'male';
+  form.elements.calendar.value = input.calendar === 'lunar' ? 'lunar' : 'solar';
+  form.elements.year.value = input.year;
+  form.elements.month.value = input.month;
+  form.elements.day.value = input.day;
+  form.elements.hour.value = input.hour;
+  form.elements.minute.value = input.minute;
+  form.elements.leap.checked = Boolean(input.leap);
+  form.elements.unknownHour.checked = Boolean(input.unknownHour);
+  form.elements.placeId.value = input.placeId || 'none';
+  form.elements.longitude.value = input.longitude ?? '';
+  form.elements.sect.value = String(input.sect || 2);
+  form.elements.yunSect.value = String(input.yunSect || 2);
+}
+
+function syncForm() {
+  const lunar = form.elements.calendar.value === 'lunar';
+  const unknown = form.elements.unknownHour.checked;
+  const custom = form.elements.placeId.value === 'custom';
+  form.elements.leap.disabled = !lunar;
+  if (!lunar) form.elements.leap.checked = false;
+  app.querySelector('[data-leap]').hidden = !lunar;
+  form.elements.hour.disabled = unknown;
+  form.elements.minute.disabled = unknown;
+  form.elements.placeId.disabled = unknown;
+  form.elements.longitude.disabled = unknown || !custom;
+  app.querySelector('[data-longitude-row]').hidden = !custom;
+}
+
+function readSaved() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function readLast() {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function field(label, control) {
+  return h('label', { class: 'field' }, [label, control]);
+}
+
+function choiceField(label, name, options, className) {
+  return h('fieldset', { class: className || '' }, [
+    h('legend', {}, label),
+    h('div', { class: 'choices' }, options.map(([value, text]) => h('label', {}, [
+      h('input', { type: 'radio', name, value }),
+      text
+    ])))
+  ]);
+}
+
+function check(name, text, attrs = {}) {
+  return h('label', attrs, [h('input', { type: 'checkbox', name }), text]);
+}
+
+function fact(label, value) {
+  return h('div', {}, [h('span', {}, label), value]);
+}
+
+function meta(label, value) {
+  return h('div', {}, [h('span', {}, label), value]);
+}
+
+function elementClass(name) {
+  return { 木: 'wood', 火: 'fire', 土: 'earth', 金: 'metal', 水: 'water' }[name] || '';
+}
+
+function h(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  Object.entries(attrs).forEach(([key, value]) => {
+    if (value == null) return;
+    if (key === 'class') node.className = value;
+    else if (key === 'onclick') node.addEventListener('click', value);
+    else if (key === 'hidden') node.hidden = true;
+    else node.setAttribute(key, String(value));
+  });
+  [].concat(children).forEach((child) => {
+    if (child == null || child === false) return;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  });
+  return node;
+}
