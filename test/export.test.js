@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildChart, defaultSelection, solarMonthDates } from '../src/chart.js';
+import { buildChart, defaultSelection, flowDays, flowHours, solarMonthDates } from '../src/chart.js';
 import { formatChartText } from '../src/export.js';
 import { periodSummary } from '../src/plain.js';
 import { analyzePeriods } from '../src/relations.js';
 
-function makeExport(input, { note = '', now = Date.parse('2026-12-12T21:00:00+08:00') } = {}) {
+function makeExport(input, { note = '', now = Date.parse('2026-12-12T23:15:00+08:00') } = {}) {
   const chart = buildChart(input);
   chart.place = input.longitude == null ? '不校正（北京时间）' : '景德镇';
   const sel = defaultSelection(chart, now);
@@ -13,9 +13,19 @@ function makeExport(input, { note = '', now = Date.parse('2026-12-12T21:00:00+08
   const year = dayun.years[sel.year];
   const month = year.months[sel.month];
   const dates = solarMonthDates(year.year);
-  const summary = periodSummary(dayun, year, month, dates, sel.month);
-  const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars, [dayun.detail, year.detail, month.detail]);
-  return formatChartText({ chart, dayun, year, month, summary, layers, note });
+  const days = flowDays(year.year, sel.month, chart.dayMaster, dates);
+  const day = days[sel.day];
+  const hours = flowHours(day, chart.dayMaster);
+  const hour = hours[sel.hour];
+  const summary = periodSummary(dayun, year, month, dates, sel.month, day, hour);
+  const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars, [
+    dayun.detail,
+    year.detail,
+    month.detail,
+    day.detail,
+    hour.detail
+  ]);
+  return formatChartText({ chart, dayun, year, month, day, hour, summary, layers, note });
 }
 
 test('导出排盘纯文本包含四柱、真太阳时校正、岁运与干支关系', () => {
@@ -45,7 +55,11 @@ test('导出排盘纯文本包含四柱、真太阳时校正、岁运与干支�
   assert.match(text, /【当前所选岁运】/);
   assert.match(text, /流年：丙午（2026年/);
   assert.match(text, /流月：庚子（大雪起/);
+  assert.match(text, /流日：庚申（2026-12-12，农历冬月初四）/);
+  assert.match(text, /流时：戊子（晚子 23:00–23:59）/);
   assert.match(text, /【干支关系】/);
+  assert.match(text, /流日 · 庚申：/);
+  assert.match(text, /流时 · 戊子：/);
 });
 
 test('时辰不详时导出文本标明不详且干支关系不计时柱', () => {

@@ -30,7 +30,7 @@ function formatDayunOverview(dayunList) {
   }).join(' / ');
 }
 
-export function formatChartText({ chart, dayun, year, month, summary, layers, note = '' }) {
+export function formatChartText({ chart, dayun, year, month, day = null, hour = null, summary, layers, note = '' }) {
   const clockLabel = `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`;
   const localLabel = chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）';
   const fourPillars = chart.pillars
@@ -64,7 +64,15 @@ export function formatChartText({ chart, dayun, year, month, summary, layers, no
     `大运：${dayun.detail ? dayun.ganZhi : '未起运'}（${summary.periods[0].date}）`,
     `流年：${year.ganZhi}（${year.year}年，${year.age}岁）`,
     `流月：${month.ganZhi}（${month.name}起，${summary.range}）`,
-    `流月起止（北京）：${summary.exact}`,
+    `流月起止（北京）：${summary.exact}`
+  );
+  if (day) {
+    lines.push(`流日：${day.ganZhi}（${day.iso}，农历${day.lunarDate}${day.jieNote ? `，${day.jieNote}` : ''}）`);
+  }
+  if (hour) {
+    lines.push(`流时：${hour.ganZhi}（${hour.name} ${hour.range}）`);
+  }
+  lines.push(
     '',
     '【干支关系】'
   );

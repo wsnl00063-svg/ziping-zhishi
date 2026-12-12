@@ -5,7 +5,7 @@ export const HE = { 甲: '己', 己: '甲', 乙: '庚', 庚: '乙', 丙: '辛', 
 const PAIR = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
 const GROUPS = ['申子辰三合', '亥卯未三合', '寅午戌三合', '巳酉丑三合', '寅巳申三刑', '丑未戌三刑'];
 const NATAL = ['年柱', '月柱', '日柱', '时柱'];
-const PERIODS = ['大运', '流年', '流月'];
+const PERIODS = ['大运', '流年', '流月', '流日', '流时'];
 
 export const tenGod = (day, gan) => LunarUtil.SHI_SHEN[day + gan];
 export const hideOf = (zhi) => LunarUtil.ZHI_HIDE_GAN[zhi] || [];

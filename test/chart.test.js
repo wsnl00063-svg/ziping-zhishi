@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildChart, defaultSelection, shiftClock, solarMonthDates } from '../src/chart.js';
+import { buildChart, defaultSelection, flowDays, flowHours, hourIndexFromClock, shiftClock, solarMonthDates } from '../src/chart.js';
 import { placeById } from '../src/places.js';
 
 const base = {
@@ -221,4 +221,45 @@ test('流月用公历日期标识，大雪、小寒、次年立春跨年连续',
   assert.match(dates[11].exact, /^2027-01-05 /);
   assert.deepEqual(dates[12], solarMonthDates(2027)[0]);
   for (let i = 1; i < dates.length; i++) assert.ok(dates[i].exact > dates[i - 1].exact);
+});
+
+test('流日覆盖流月首尾交节公历日，流时按晚子时约定区分早子与晚子', () => {
+  const chart = buildChart({ ...base, year: 1990, month: 1, day: 27, hour: 8, minute: 30 });
+  const days = flowDays(2026, 10, chart.dayMaster); // 2026 大雪至 2027 小寒
+  assert.equal(days[0].iso, '2026-12-07');
+  assert.match(days[0].jieNote, /^大雪 /);
+  assert.equal(days[days.length - 1].iso, '2027-01-05');
+  assert.match(days[days.length - 1].jieNote, /^小寒 /);
+
+  const dec12 = days.find((item) => item.iso === '2026-12-12');
+  assert.equal(dec12.ganZhi, '庚申');
+  assert.equal(dec12.lunarDate, '冬月初四');
+  assert.equal(dec12.detail.ganGod, '偏印'); // 壬日见庚
+
+  const hours = flowHours(dec12, chart.dayMaster);
+  assert.equal(hours.length, 13);
+  assert.equal(hours[0].name, '早子');
+  assert.equal(hours[0].ganZhi, '丙子');
+  assert.equal(hours[6].name, '午时');
+  assert.equal(hours[6].ganZhi, '壬午');
+  assert.equal(hours[12].name, '晚子');
+  assert.equal(hours[12].ganZhi, '戊子');
+  assert.equal(hours[12].detail.ganGod, '七杀'); // 壬日见戊
+});
+
+test('默认选择同步定位当前北京时间的流日与流时', () => {
+  const chart = buildChart({ ...base, year: 1997, month: 7, day: 1, hour: 12, minute: 0 });
+  const lateZi = defaultSelection(chart, Date.parse('2026-12-12T23:15:00+08:00'));
+  const year = chart.dayun[lateZi.dayun].years[lateZi.year];
+  const days = flowDays(year.year, lateZi.month, chart.dayMaster);
+  const hours = flowHours(days[lateZi.day], chart.dayMaster);
+  assert.equal(days[lateZi.day].iso, '2026-12-12');
+  assert.equal(hours[lateZi.hour].name, '晚子');
+  assert.equal(hours[lateZi.hour].ganZhi, '戊子');
+
+  assert.equal(hourIndexFromClock(0), 0);
+  assert.equal(hourIndexFromClock(1), 1);
+  assert.equal(hourIndexFromClock(2), 1);
+  assert.equal(hourIndexFromClock(22), 11);
+  assert.equal(hourIndexFromClock(23), 12);
 });

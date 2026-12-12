@@ -1,4 +1,4 @@
-import { beijingNow, buildChart, defaultSelection, solarMonthDates } from './chart.js';
+import { beijingNow, buildChart, defaultSelection, flowDays, flowHours, solarMonthDates } from './chart.js';
 import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
@@ -474,9 +474,15 @@ function renderResult() {
   const year = dayun.years[selection.year];
   const month = year.months[selection.month];
   const dates = solarMonthDates(year.year);
-  const summary = periodSummary(dayun, year, month, dates, selection.month);
+  const days = flowDays(year.year, selection.month, chart.dayMaster, dates);
+  selection.day = Math.min(Math.max(0, selection.day || 0), days.length - 1);
+  const day = days[selection.day];
+  const hours = flowHours(day, chart.dayMaster);
+  selection.hour = Math.min(Math.max(0, selection.hour || 0), hours.length - 1);
+  const hour = hours[selection.hour];
+  const summary = periodSummary(dayun, year, month, dates, selection.month, day, hour);
   const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars,
-    [dayun.detail, year.detail, month.detail]);
+    [dayun.detail, year.detail, month.detail, day.detail, hour.detail]);
   const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), (node) => node.dataset.section));
   const labelParts = [
     chart.name || '未命名',
@@ -494,6 +500,8 @@ function renderResult() {
         dayun,
         year,
         month,
+        day,
+        hour,
         summary,
         layers,
         note: currentSavedItem()?.note || ''
@@ -522,7 +530,11 @@ function renderResult() {
         h('b', {}, item.value),
         h('small', {}, item.date)
       ]))),
-      h('div', { class: 'range' }, '流月日期　' + summary.range)
+      h('div', { class: 'range' }, [
+        h('span', {}, `流月 ${summary.range}`),
+        h('span', {}, `流日 ${summary.dayText}`),
+        h('span', {}, `流时 ${summary.hourText}`)
+      ])
     ]),
     h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
       h('summary', {}, '查看完整排盘与时间校正'),
@@ -563,19 +575,31 @@ function renderResult() {
       item.startYear === item.endYear ? item.startYear + '年' : item.startYear + '–' + item.endYear,
       item.detail ? item.ganZhi + ' · ' + item.startAge + '岁起' : '未起运',
       index === selection.dayun,
-      () => { selection = { dayun: index, year: 0, month: 0 }; renderResult(); }
+      () => { selection = { dayun: index, year: 0, month: 0, day: 0, hour: 0 }; renderResult(); }
     ))),
     luckBlock('流年', dayun.years.map((item, index) => luckButton(
       item.year + '年',
       item.ganZhi + ' · ' + item.age + '岁',
       index === selection.year,
-      () => { selection.year = index; selection.month = 0; renderResult(); }
+      () => { selection = { ...selection, year: index, month: 0, day: 0, hour: 0 }; renderResult(); }
     ))),
     luckBlock('流月', year.months.map((item, index) => luckButton(
       (index === 11 ? '次年' : '') + dates[index].date + '起',
       item.name + ' · ' + item.ganZhi,
       index === selection.month,
-      () => { selection.month = index; renderResult(); }
+      () => { selection = { ...selection, month: index, day: 0, hour: 0 }; renderResult(); }
+    ))),
+    luckBlock('流日', days.map((item, index) => luckButton(
+      item.date,
+      item.ganZhi + ' · ' + (item.jieNote || item.lunarDate),
+      index === selection.day,
+      () => { selection = { ...selection, day: index }; renderResult(); }
+    ))),
+    luckBlock('流时', hours.map((item, index) => luckButton(
+      `${item.name} · ${item.start}`,
+      `${item.ganZhi} · ${item.detail.ganGod}`,
+      index === selection.hour,
+      () => { selection = { ...selection, hour: index }; renderResult(); }
     ))),
     h('details', { class: 'reference relations', 'data-section': 'relations' }, [
       h('summary', {}, '查看干支关系'),
@@ -586,12 +610,15 @@ function renderResult() {
       ]))
     ]),
     h('details', { class: 'reference', 'data-section': 'cards' }, [
-      h('summary', {}, '查看大运、流年、流月详情'),
-      h('p', { class: 'note' }, '流月起止（北京时间）　' + summary.exact),
+      h('summary', {}, '查看大运、流年、流月、流日、流时详情'),
+      h('p', { class: 'note' }, `流月起止（北京时间）　${summary.exact}`),
+      h('p', { class: 'note' }, `所选流日与流时　${summary.dayText} · ${summary.hourText}`),
       h('div', { class: 'flow-cards' }, [
         flowCard('大运', dayun.detail, dayun.ganZhi),
         flowCard('流年', year.detail, year.ganZhi),
-        flowCard('流月', month.detail, `${month.name} ${month.ganZhi}`)
+        flowCard('流月', month.detail, `${month.name} ${month.ganZhi}`),
+        flowCard('流日', day.detail, `${day.date} ${day.ganZhi}`),
+        flowCard('流时', hour.detail, `${hour.name} ${hour.ganZhi}`)
       ])
     ])
   );

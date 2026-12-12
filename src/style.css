@@ -418,12 +418,22 @@ footer { margin-top: 18px; }
 }
 .birth-line { margin: 4px 0 16px; }
 .periods { background: #f6eddf; padding: 12px 0; margin-bottom: 12px; }
-.period-line { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.period-line { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .birth-line div + div, .period-line div + div { border-left: 1px solid var(--line); }
 .birth-line span, .period-line span, .period-line small { display: block; font-size: 13px; color: var(--muted); }
 .birth-line b, .period-line b { display: block; font: 600 24px/1.6 "Songti SC", "Noto Serif CJK SC", serif; }
 .period-line b { font-size: 21px; color: var(--cinnabar); }
-.range { text-align: center; font-size: 14px; margin: 12px 10px 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.range {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  text-align: center;
+  font-size: 13.5px;
+  margin: 12px 12px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
 .period-nav { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; }
 .period-nav h2 { font: 600 20px/1.5 "Songti SC", "Noto Serif CJK SC", serif; margin: 0; }
 .period-nav button { border-color: var(--line); padding: 7px 12px; font-size: 14px; }
@@ -433,7 +443,15 @@ footer { margin-top: 18px; }
 .relation { display: grid; grid-template-columns: 100px 1fr; gap: 12px; margin-top: 10px; font-size: 14px; line-height: 1.7; }
 summary { cursor: pointer; color: var(--cinnabar); font-size: 14px; line-height: 1.75; }
 summary:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
-.flow-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; }
+.flow-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 12px; }
+@media (max-width: 1020px) {
+  .flow-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .period-line { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; }
+  .period-line div:nth-child(4) { border-left: 0; }
+  .flow-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 620px) {
   .flow-cards { grid-template-columns: minmax(0, 1fr); }
   .saved-list { grid-template-columns: minmax(0, 1fr); }

@@ -4,6 +4,21 @@ import { judgeChart } from './zhenquan.js';
 
 const JIE = ['立春', '惊蛰', '清明', '立夏', '芒种', '小暑', '立秋', '白露', '寒露', '立冬', '大雪', '小寒'];
 const ELEMENTS = ['木', '火', '土', '金', '水'];
+const HOUR_SLOTS = [
+  { name: '早子', range: '00:00–00:59', start: '00:00', sampleHour: 0 },
+  { name: '丑时', range: '01:00–02:59', start: '01:00', sampleHour: 1 },
+  { name: '寅时', range: '03:00–04:59', start: '03:00', sampleHour: 3 },
+  { name: '卯时', range: '05:00–06:59', start: '05:00', sampleHour: 5 },
+  { name: '辰时', range: '07:00–08:59', start: '07:00', sampleHour: 7 },
+  { name: '巳时', range: '09:00–10:59', start: '09:00', sampleHour: 9 },
+  { name: '午时', range: '11:00–12:59', start: '11:00', sampleHour: 11 },
+  { name: '未时', range: '13:00–14:59', start: '13:00', sampleHour: 13 },
+  { name: '申时', range: '15:00–16:59', start: '15:00', sampleHour: 15 },
+  { name: '酉时', range: '17:00–18:59', start: '17:00', sampleHour: 17 },
+  { name: '戌时', range: '19:00–20:59', start: '19:00', sampleHour: 19 },
+  { name: '亥时', range: '21:00–22:59', start: '21:00', sampleHour: 21 },
+  { name: '晚子', range: '23:00–23:59', start: '23:00', sampleHour: 23 }
+];
 
 export function shiftClock(parts, deltaMinutes) {
   const utc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) + deltaMinutes * 60000;
@@ -224,6 +239,68 @@ export function buildChart(input) {
   };
 }
 
+export function hourIndexFromClock(hour) {
+  if (hour <= 0) return 0;
+  if (hour >= 23) return 12;
+  return Math.floor((hour + 1) / 2);
+}
+
+function parseIsoDate(iso) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+// 列出所选流月从入月交节到次节交节涵盖的全部公历流日。
+export function flowDays(year, monthIndex, dayGan, dates = solarMonthDates(year)) {
+  const startInfo = dates[monthIndex];
+  const endInfo = dates[monthIndex + 1];
+  const startIso = startInfo.exact.slice(0, 10);
+  const endIso = endInfo.exact.slice(0, 10);
+  const startJie = JIE[monthIndex];
+  const endJie = JIE[(monthIndex + 1) % 12];
+  const days = [];
+  for (let ts = parseIsoDate(startIso), last = parseIsoDate(endIso); ts <= last; ts += 86400000) {
+    const dt = new Date(ts);
+    const y = dt.getUTCFullYear();
+    const m = dt.getUTCMonth() + 1;
+    const d = dt.getUTCDate();
+    const iso = `${y}-${pad(m)}-${pad(d)}`;
+    const lunar = Solar.fromYmd(y, m, d).getLunar();
+    const ganZhi = lunar.getDayInGanZhi();
+    let jieNote = '';
+    if (iso === startIso) jieNote = `${startJie} ${startInfo.exact.slice(11, 16)}起`;
+    else if (iso === endIso) jieNote = `${endJie} ${endInfo.exact.slice(11, 16)}止`;
+    days.push({
+      year: y,
+      month: m,
+      day: d,
+      iso,
+      date: `${m}月${d}日`,
+      lunarDate: `${lunar.getMonthInChinese()}月${lunar.getDayInChinese()}`,
+      ganZhi,
+      detail: pillarFromGanZhi(ganZhi, dayGan),
+      jieNote
+    });
+  }
+  return days;
+}
+
+// 列出所选流日按 sect=2（晚子时日柱仍算当天）划分的 13 个流时。
+export function flowHours(dayInfo, dayGan) {
+  return HOUR_SLOTS.map((slot, index) => {
+    const eightChar = Solar.fromYmdHms(dayInfo.year, dayInfo.month, dayInfo.day, slot.sampleHour, 0, 0)
+      .getLunar().getEightChar();
+    eightChar.setSect(2);
+    const ganZhi = eightChar.getTime();
+    return {
+      index,
+      ...slot,
+      ganZhi,
+      detail: pillarFromGanZhi(ganZhi, dayGan)
+    };
+  });
+}
+
 // 用当前北京时间的精确节令定位，避免按公历元旦换流年、每次选到寅月。
 // 超出这张盘的年份范围时沿用首个正式大运的起点。
 export function defaultSelection(chart, now = Date.now()) {
@@ -234,12 +311,16 @@ export function defaultSelection(chart, now = Date.now()) {
   const solarYear = clock.year - (clock.month <= 2 && '子丑'.includes(monthGz[1]) ? 1 : 0);
   const dayun = chart.dayun.findIndex((item) => solarYear >= item.startYear && solarYear <= item.endYear);
   if (dayun < 0) {
-    return { dayun: Math.max(0, chart.dayun.findIndex((item) => item.detail)), year: 0, month: 0 };
+    return { dayun: Math.max(0, chart.dayun.findIndex((item) => item.detail)), year: 0, month: 0, day: 0, hour: 0 };
   }
   const years = chart.dayun[dayun].years;
   const year = years.findIndex((item) => item.year === solarYear);
-  const month = years[year].months.findIndex((item) => item.ganZhi === monthGz);
-  return { dayun, year, month: Math.max(0, month) };
+  const month = Math.max(0, years[year].months.findIndex((item) => item.ganZhi === monthGz));
+  const todayIso = `${clock.year}-${pad(clock.month)}-${pad(clock.day)}`;
+  const days = flowDays(solarYear, month, chart.dayMaster);
+  const day = Math.max(0, days.findIndex((item) => item.iso === todayIso));
+  const hour = hourIndexFromClock(clock.hour);
+  return { dayun, year, month, day, hour };
 }
 
 // A solar-term year starts in February. The last 小寒 and the next 立春
