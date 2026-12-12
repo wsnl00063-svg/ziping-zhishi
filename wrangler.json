@@ -1,0 +1,22 @@
+{
+  "name": "z-yulanbot",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-12",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "GATE",
+      "id": "99a66e56c6304d36bcea9b5e5b2e291c"
+    }
+  ],
+  "keep_vars": true,
+  "build": {
+    "command": "npm test && npm run build"
+  }
+}
