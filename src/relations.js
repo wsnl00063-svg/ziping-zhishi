@@ -70,7 +70,7 @@ function branchLinks(previous, gan, zhi) {
   if (clash.length && (pair.length || groups.some((g) => g.endsWith('三合')))) {
     lines.push('冲合并见，能否解冲仍要另看');
   }
-  return lines;
+  return { lines, clashes: clash.length > 0, pairs: pair.length > 0, samePillar: identical.length > 0 };
 }
 
 // Only the natal chart and earlier selections can be evidence for this layer.
@@ -135,10 +135,17 @@ function periodLayer(previous, current, index) {
     headlines.push(gan + '与' + positions(matches, 'gan') + '有合');
     notes.push(matches.length > 1 ? '一干遇多干，不能直接断合化' : '只记五合关系，合化条件另论');
   }
-  const links = branchLinks(previous, gan, zhi);
+  const { lines: links, clashes, pairs, samePillar } = branchLinks(previous, gan, zhi);
+  const facts = {
+    god, branchGod: tenGod(day, hidden[0]), newRoot, clashes, pairs, samePillar,
+    matchesOutput: matches.find((p) => ['食神', '伤官'].includes(tenGod(day, p.gan)))?.gan || '',
+    wealthAndPressure: related.length > 0,
+    fromDecade: index === 1 && wealth.includes(god) && related.some((p) => p.label === PERIODS[0]),
+    fromYear: index === 2 && related.some((p) => p.label === PERIODS[1])
+  };
   if (headlines.length === 1 && links.length) headlines.push(links.shift());
   if (headlines.length === 1) headlines.push(zhi + '中本气为' + hidden[0] + tenGod(day, hidden[0]));
-  return { label, ganZhi: gan + zhi, headline: headlines.join('，'), focus, links, notes };
+  return { label, ganZhi: gan + zhi, headline: headlines.join('，'), focus, links, notes, facts };
 }
 
 export function analyzePeriods(pillars, selected) {

@@ -1,18 +1,34 @@
-import { beijingNow, buildChart, defaultSelection } from './chart.js';
+import { beijingNow, buildChart, defaultSelection, solarMonthDates } from './chart.js';
 import { PLACES, placeById } from './places.js';
+import { plainBirth, plainPeriod } from './plain.js';
 import { analyzePeriods } from './relations.js';
 
+const GLOSSARY = [
+  ['《子平真诠》', '一本讲怎样读八字的书。先看出生月份，再看其他几个字怎样配合。'],
+  ['原局', '只看出生那一刻排出来的八个字，还没把后来经历的年份加进去。'],
+  ['日主', '出生日那一组的第一个字。书里用它代表你，其他字都拿来和它比较。'],
+  ['月令', '出生月那一组的第二个字，表示当时的季节。'],
+  ['用神', '这本书里，先找出一个值得重点分析的关系，再围绕它看其他字。这里的“用”指分析的重点。'],
+  ['格局', '把几个字之间的关系合起来看，给常见的组合起个名字。'],
+  ['透出', '原本藏在下面的字，在上面也能直接看到了。竖着看完整排盘就能对照。'],
+  ['有根', '在下面一排的字里，还能找到和代表你的字同一类的成分。好比做事有个支点，能帮上多少还要另看。'],
+  ['成格、破格、救应', '打个比方，办一件事需要的条件凑齐了，叫成格。关键条件被打断，叫破格。另有办法补上，叫救应。这里说的是组合，不给人生打分。'],
+  ['待核', '现在还不能下结论。可能是线索不够，也可能是程序还没有把这种情况算全。'],
+  ['大运、流年、流月', '分别看十年、一年和一个月。就像先看长期安排，再看年度计划和当月日程。'],
+  ['合、冲、刑', '可以先理解为互相牵连、方向相反、彼此牵制。单看一个词，推不出具体会发生什么。']
+];
+
 const GODS = [
-  ['比肩', '同五行，同阴阳'],
-  ['劫财', '同五行，异阴阳'],
-  ['食神', '我生的，同阴阳'],
-  ['伤官', '我生的，异阴阳'],
-  ['偏财', '我克的，同阴阳'],
-  ['正财', '我克的，异阴阳'],
-  ['七杀', '克我的，同阴阳'],
-  ['正官', '克我的，异阴阳'],
-  ['偏印', '生我的，同阴阳'],
-  ['正印', '生我的，异阴阳']
+  ['比肩', '和自己相似的人，或自己能独立完成的部分'],
+  ['劫财', '几个人一起做事时，怎样分工、分成果'],
+  ['食神', '熟练的本领和做出的东西'],
+  ['伤官', '自己的主意，特别是想改变旧做法的时候。“伤”不代表有人受伤'],
+  ['正财', '投入时间和劳动后，能明确算出的回报'],
+  ['偏财', '可以争取的机会或回报，看到它不能断定会赚钱'],
+  ['正官', '明确的职责和大家都要遵守的规则'],
+  ['七杀', '有压力、要求高的任务。“杀”这个字本身不表示有危险'],
+  ['正印', '现成的经验、资料和支持'],
+  ['偏印', '从别处学到的经验，或换个角度得到的启发']
 ];
 
 const SAVED_KEY = 'zipan.charts.v1';
@@ -77,7 +93,7 @@ function header() {
     h('div', {}, [
       h('div', { class: 'mark' }, '盘'),
       h('h1', {}, '自用排盘'),
-      h('p', { class: 'lede' }, '从月令读原局，再看大运、流年、流月各添了什么。')
+      h('p', { class: 'lede' }, '用生活里的例子读懂八字，先看十年，再看一年和一个月。')
     ])
   ]);
 }
@@ -103,7 +119,7 @@ function formView() {
       check('unknownHour', '时辰不详，按正午估算')
     ]),
     h('div', { class: 'grid' }, [
-      h('p', { class: 'note span-3' }, '输入北京时间。年柱、月柱和起运按北京时间交节。选出生地后，日柱和时柱按真太阳时排，23 点后日柱仍算当天。')
+      h('p', { class: 'note span-3' }, '请填北京时间。选出生地后，程序会按当地太阳的位置调整时间。已经换算过的时间，请选“不校正”。')
     ]),
     h('div', { class: 'actions' }, [
       h('button', { type: 'submit' }, '排盘'),
@@ -188,62 +204,81 @@ function renderResult() {
   const dayun = chart.dayun[selection.dayun];
   const year = dayun.years[selection.year];
   const month = year.months[selection.month];
+  const dates = solarMonthDates(year.year);
   const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars,
     [dayun.detail, year.detail, month.detail]);
   const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), (node) => node.dataset.section));
   root.replaceChildren(
-    h('div', { class: 'facts' }, [
-      fact('盘主', chart.name || '未命名'),
-      fact('性别', chart.gender),
-      fact('钟表时间（北京）', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
-      fact(chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）', chart.correctedText),
-      fact('公历', chart.solarText),
-      fact('农历', chart.lunarText),
-      fact('年柱生肖', chart.zodiac),
-      fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
-      fact('节气（北京）', `${chart.jie.prev} → ${chart.jie.next}`),
-      fact('起运（北京）', yunText(chart)),
-      fact('时间校正', correctionText(chart))
-    ]),
-    h('div', { class: 'pillars' }, chart.pillars.map(pillarCard)),
-    h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
-      item.name,
-      h('b', {}, String(item.count)),
-      h('div', { class: 'bar' }, [h('i', { style: `width:${Math.min(100, item.count * 12)}%` })])
+    h('div', { class: 'birth-line' }, chart.pillars.map((pillar, i) => h('div', {}, [
+      h('span', {}, ['出生年', '出生月', '出生日', '出生时辰'][i]),
+      h('b', {}, i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi)
     ]))),
-    h('div', { class: 'extra' }, [
-      fact('胎元', chart.taiYuan),
-      fact('胎息', chart.taiXi),
-      fact('命宫', chart.mingGong),
-      fact('身宫', chart.shenGong)
+    h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
+      h('summary', {}, '查看完整排盘与时间校正'),
+      h('div', { class: 'facts' }, [
+        fact('盘主', chart.name || '未命名'),
+        fact('性别', chart.gender),
+        fact('钟表时间（北京）', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
+        fact(chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）', chart.correctedText),
+        fact('公历', chart.solarText),
+        fact('农历', chart.lunarText),
+        fact('年柱生肖', chart.zodiac),
+        fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
+        fact('节气（北京）', `${chart.jie.prev} → ${chart.jie.next}`),
+        fact('起运（北京）', yunText(chart)),
+        fact('时间校正', correctionText(chart))
+      ]),
+      h('div', { class: 'pillars' }, chart.pillars.map(pillarCard)),
+      h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
+        item.name,
+        h('b', {}, String(item.count)),
+        h('div', { class: 'bar' }, [h('i', { style: `width:${Math.min(100, item.count * 12)}%` })])
+      ]))),
+      h('div', { class: 'extra' }, [
+        fact('胎元', chart.taiYuan),
+        fact('胎息', chart.taiXi),
+        fact('命宫', chart.mingGong),
+        fact('身宫', chart.shenGong)
+      ]),
     ]),
     readingBlock(chart),
+    periodsBlock(layers, dayun, year, dates, selection.month),
+    h('details', { class: 'reference glossary', 'data-section': 'glossary' }, [
+      h('summary', {}, '这些词是什么意思？'),
+      h('dl', {}, GLOSSARY.flatMap(([word, text]) => [h('dt', {}, word), h('dd', {}, text)])),
+      h('h3', {}, '十神也可以这样理解'),
+      h('p', { class: 'note' }, '十神是其他字和代表你的字之间的十种关系。下面用生活里的例子帮助记忆。'),
+      h('dl', {}, GODS.flatMap(([word, text]) => [h('dt', {}, word), h('dd', {}, text + '。')]))
+    ]),
     h('div', { class: 'period-nav' }, [
-      h('h2', {}, '选择岁运'),
+      h('h2', {}, '换个时间看'),
       h('button', { type: 'button', class: 'quiet', onclick: () => {
         selection = defaultSelection(chart);
         renderResult();
       } }, '恢复默认')
     ]),
-    luckBlock('大运', chart.dayun.map((item, index) => luckButton(
-      `${item.ganZhi}`,
-      luckSub(`${item.startYear}–${item.endYear} · ${item.startAge}岁`, item.detail),
+    luckBlock('选一个阶段', chart.dayun.map((item, index) => luckButton(
+      item.startYear + '–' + item.endYear,
+      item.detail ? item.ganZhi + ' · ' + item.startAge + '岁起' : '第一个十年之前',
       index === selection.dayun,
       () => { selection = { dayun: index, year: 0, month: 0 }; renderResult(); }
     ))),
-    luckBlock('流年', dayun.years.map((item, index) => luckButton(
-      item.ganZhi,
-      luckSub(`${item.year} · ${item.age}岁`, item.detail),
+    luckBlock('选一年', dayun.years.map((item, index) => luckButton(
+      item.year + '年',
+      item.ganZhi + ' · ' + item.age + '岁',
       index === selection.year,
       () => { selection.year = index; selection.month = 0; renderResult(); }
     ))),
-    luckBlock('流月', year.months.map((item, index) => luckButton(
-      item.ganZhi,
-      luckSub(item.name, item.detail),
+    luckBlock('选一个月', year.months.map((item, index) => luckButton(
+      dates[index].date + '起',
+      item.name + ' · ' + item.ganZhi,
       index === selection.month,
       () => { selection.month = index; renderResult(); }
     ))),
-    periodsBlock(layers, [dayun.startYear + '–' + dayun.endYear, year.year + '年', month.name + '起']),
+    h('p', { class: 'note' }, '每年从立春开始。月份按节气划分，所以末尾的 1 月属于下一个公历年。'),
+    h('button', { type: 'button', class: 'quiet jump', onclick: () => {
+      root.querySelector('.periods').scrollIntoView({ block: 'start' });
+    } }, '回到白话解读 ↑'),
     h('details', { class: 'reference', 'data-section': 'cards' }, [
       h('summary', {}, '查看所选岁运的藏干、星运与纳音'),
       h('div', { class: 'flow-cards' }, [
@@ -253,10 +288,10 @@ function renderResult() {
       ])
     ]),
     h('details', { class: 'reference', 'data-section': 'terms' }, [
-      h('summary', {}, '术语与计算口径'),
+      h('summary', {}, '专业解释的出处和计算方法'),
+      h('p', { class: 'note' }, '参照《论行运》《论支中喜忌逢运透清》《论刑冲会合解法》。流年接着大运看，流月接着流年看。遇合、冲、刑只列关系，是否合化或解冲另论。'),
       h('p', { class: 'note' }, '月令指月支。这里的用神是取格的着眼点。透出指地支所藏的同一个字出现在天干上。根气按地支是否藏有同五行的天干列示，不能据此单独判断强弱。'),
       h('p', { class: 'note' }, '五行个数把天干和藏干各计一次。星运是日主在该地支的十二长生，自坐是本柱天干在本柱地支的十二长生。'),
-      h('p', { class: 'note' }, GODS.map(([name, line]) => `${name}：${line}`).join('。') + '。'),
     ])
   );
   root.querySelectorAll('details').forEach((node) => { node.open = expanded.has(node.dataset.section); });
@@ -290,22 +325,29 @@ function readingBlock(chart) {
   const month = chart.pillars[1].zhi;
   const review = reading.status === '待核' || chart.unknownHour;
   const result = { 成格: '符合初步成格条件', 有破: '有破格因素', 未纯: '成败条件兼见', 未成: '成格条件不足' };
+  const simple = plainBirth(reading);
   const title = ['初看' + reading.pattern, review ? '成败待核' : result[reading.status]];
   return h('section', { class: 'reading' }, [
-    h('h2', {}, '原局 · ' + month + '月' + chart.dayMaster + chart.dayMasterElement),
-    chart.unknownHour && h('p', { class: 'caution' }, '时辰不详。图中时柱按正午估算，下方原局与岁运解读只用已知三柱。'),
-    h('div', { class: 'facts' }, [
-      fact('月令藏干', reading.monthText),
-      fact('透干', evidence.reveals),
-      fact('日主以外的天干', evidence.stemText),
-      fact('日主根气', evidence.rootText)
-    ]),
+    h('h2', {}, '白话解读'),
+    h('p', { class: 'note' }, '下面用生活里的例子解释这张盘。例子只帮助理解，不能用来断定会发生什么。'),
+    chart.unknownHour && h('p', { class: 'caution' }, '出生时辰不详。完整排盘以正午估算，下面的解读只看出生年、月、日。'),
     h('div', { class: 'interpretation' }, [
-      h('h3', {}, title.join(' · ')),
-      ...reading.reasons.map((line) => h('p', {}, line + '。'))
+      h('h3', {}, simple.title),
+      h('p', {}, simple.text)
     ]),
     h('details', { class: 'reference', 'data-section': 'natal' }, [
-      h('summary', {}, '《子平真诠》取格依据'),
+      h('summary', {}, '看专业解释 · 出生盘'),
+      h('h3', {}, '原局 · ' + month + '月' + chart.dayMaster + chart.dayMasterElement),
+      h('div', { class: 'facts' }, [
+        fact('月令藏干', reading.monthText),
+        fact('透干', evidence.reveals),
+        fact('日主以外的天干', evidence.stemText),
+        fact('日主根气', evidence.rootText)
+      ]),
+      h('div', { class: 'interpretation' }, [
+        h('h3', {}, title.join(' · ')),
+        ...reading.reasons.map((line) => h('p', {}, line + '。'))
+      ]),
       h('p', {}, reading.usefulGod ? '暂取' + reading.usefulText + '（' + reading.usage + '）' : reading.usefulText),
       h('p', { class: 'note' }, '《论用神变化》从月令看藏干与透出。《论十干得时不旺失时不弱》还要看各支根气。这里先列出取格方向，未穷尽会合与救应。'),
       reading.mixedMonth && h('p', { class: 'note' }, '《论杂气如何取用》兼看透干与会支。《论财》汪学士例以未为木库而取天干甲木，程序据此将库中五行列为候选。'),
@@ -314,33 +356,39 @@ function readingBlock(chart) {
   ]);
 }
 
-function periodsBlock(layers, times) {
+function periodsBlock(layers, dayun, year, dates, monthIndex) {
+  const start = dates[monthIndex];
+  const end = dates[monthIndex + 1];
+  const years = dayun.startYear === dayun.endYear ? dayun.startYear + '年' : dayun.startYear + '–' + dayun.endYear + '年';
+  const monthDates = (monthIndex === 11 ? '次年' : '') + start.date + '至' + (monthIndex === 10 ? '次年' : '') + end.date;
+  const times = [years, year.year + '年', monthDates];
+  const labels = [dayun.detail ? '这十年' : '起步阶段', '这一年', '这个月'];
   return h('section', { class: 'periods', 'aria-live': 'polite' }, [
-    h('h2', {}, '岁运如何影响原局'),
-    ...layers.map((layer, i) => h('article', { class: 'period' }, [
-      h('h3', {}, [layer.label + ' · ' + layer.ganZhi, h('small', {}, times[i])]),
-      h('div', {}, [
-        h('p', {}, layer.headline + '。'),
-        layer.focus ? h('p', { class: 'focus' }, layer.focus) : null,
-        layer.links.length > 0 && h('p', { class: 'links' }, layer.links.join('。') + '。'),
-        layer.notes.length > 0 && h('details', { 'data-section': 'layer' + i }, [
-          h('summary', {}, '查看依据'),
-          h('p', { class: 'note' }, layer.notes.join('。') + '。')
+    h('h2', {}, '这段时间有什么变化？'),
+    ...layers.map((layer, i) => {
+      const simple = plainPeriod(layer);
+      return h('article', { class: 'period' }, [
+        h('h3', {}, [labels[i], h('small', {}, times[i])]),
+        h('div', {}, [
+          h('strong', {}, simple.title),
+          h('p', {}, simple.text),
+          h('details', { 'data-section': 'layer' + i }, [
+            h('summary', {}, '看专业解释 · ' + layer.ganZhi),
+            h('p', {}, layer.label + ' · ' + layer.ganZhi + '。' + layer.headline + '。'),
+            layer.focus ? h('p', { class: 'focus' }, layer.focus) : null,
+            layer.links.length > 0 && h('p', { class: 'links' }, layer.links.join('。') + '。'),
+            layer.notes.length > 0 && h('p', { class: 'note' }, layer.notes.join('。') + '。'),
+            i === 2 && h('p', { class: 'note' }, '北京时间 ' + start.exact + ' 至 ' + end.exact + '。')
+          ])
         ])
-      ])
-    ])),
-    h('p', { class: 'note' }, '参照《论行运》《论支中喜忌逢运透清》《论刑冲会合解法》。流年接着大运看，流月接着流年看。遇合、冲、刑只列关系，是否合化或解冲另论。')
+      ]);
+    })
   ]);
 }
 
 function yunText(chart) {
   const hour = chart.yun.startHour ? `${chart.yun.startHour}小时` : '';
   return `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${hour}，${chart.yun.startText}`;
-}
-
-function luckSub(text, detail) {
-  if (!detail) return text;
-  return `${text} · ${detail.ganGod}`;
 }
 
 function flowCard(label, detail, title) {

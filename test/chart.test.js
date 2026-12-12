@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildChart, defaultSelection, shiftClock } from '../src/chart.js';
+import { buildChart, defaultSelection, shiftClock, solarMonthDates } from '../src/chart.js';
 import { placeById } from '../src/places.js';
 
 const base = {
@@ -211,4 +211,14 @@ test('出生当年即起运时，空童限不会成为可选项', () => {
   assert.ok(chart.dayun.every(period => period.years.length > 0));
   const initial = defaultSelection(chart, Date.UTC(2026, 11, 12));
   assert.equal(chart.dayun[initial.dayun].years[initial.year].months[initial.month].ganZhi, '庚子');
+});
+
+test('流月用公历日期标识，大雪、小寒、次年立春跨年连续', () => {
+  const dates = solarMonthDates(2026);
+  assert.equal(dates.length, 13);
+  assert.equal(dates[0].date, '2月4日');
+  assert.equal(dates[10].date, '12月7日');
+  assert.match(dates[11].exact, /^2027-01-05 /);
+  assert.deepEqual(dates[12], solarMonthDates(2027)[0]);
+  for (let i = 1; i < dates.length; i++) assert.ok(dates[i].exact > dates[i - 1].exact);
 });
