@@ -193,14 +193,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .meta { margin-top: 10px; text-align: left; display: grid; gap: 6px; font-size: 13px; }
 
-.stars { display: flex; flex-wrap: wrap; gap: 4px; }
+.reading { margin: 8px 0 18px; }
 
-.stars i {
-  font-style: normal;
-  border: 1px solid var(--line);
-  padding: 1px 5px;
-  color: var(--cinnabar);
-}
+.reading h2 { margin: 0 0 10px; font-size: 22px; }
 
 .elements { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 16px 0; }
 

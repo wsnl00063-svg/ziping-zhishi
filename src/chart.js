@@ -1,9 +1,8 @@
 import { Lunar, LunarUtil, Solar } from 'lunar-javascript';
-import { pillarStars } from './stars.js';
+import { judgeChart } from './zhenquan.js';
 
 const JIE = ['立春', '惊蛰', '清明', '立夏', '芒种', '小暑', '立秋', '白露', '寒露', '立冬', '大雪', '小寒'];
 const ELEMENTS = ['木', '火', '土', '金', '水'];
-const GUA = { 1: '坎', 2: '坤', 3: '震', 4: '巽', 6: '乾', 7: '兑', 8: '艮', 9: '离' };
 
 export function shiftClock(parts, deltaMinutes) {
   const utc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) + Math.round(deltaMinutes) * 60000;
@@ -101,19 +100,6 @@ function elementCount(pillars) {
   return ELEMENTS.map((name) => ({ name, count: count[name] }));
 }
 
-function lifeTrigram(year, male) {
-  const tail = year % 100;
-  let number = year >= 2000 ? (male ? 99 - tail : tail + 6) : (male ? 100 - tail : tail - 4);
-  while (number > 9) {
-    number = String(number).split('').reduce((sum, digit) => sum + Number(digit), 0);
-  }
-  if (number <= 0) number += 9;
-  if (number === 5) number = male ? 2 : 8;
-  const name = GUA[number];
-  const east = '坎震巽离'.includes(name);
-  return { name, group: east ? '东四命' : '西四命' };
-}
-
 const DATE_ERROR = '这个日期排不出来。请检查公历或农历，闰月要单独勾选。';
 
 function partsFromSolar(solar) {
@@ -166,10 +152,7 @@ export function buildChart(input) {
   const yun = eight.getYun(gender, input.yunSect === 1 ? 1 : 2);
   const keys = ['year', 'month', 'day', 'time'];
   const pillars = keys.map((key) => natalPillar(eight, key));
-  const stars = pillarStars(pillars, eight.getDayGan(), eight.getYearZhi(), eight.getMonthZhi());
-  pillars.forEach((pillar, index) => {
-    pillar.stars = stars[index];
-  });
+  const reading = judgeChart(pillars);
   const dayGan = eight.getDayGan();
   const dayun = yun.getDaYun(8).map((item) => {
     const ganZhi = item.getGanZhi();
@@ -214,7 +197,6 @@ export function buildChart(input) {
     solarText: solar.toYmdHms().slice(0, 16),
     lunarText: lunar.toString(),
     zodiac: lunar.getYearShengXiaoByLiChun(),
-    sign: solar.getXingZuo(),
     dayMaster: dayGan,
     dayMasterElement: LunarUtil.WU_XING_GAN[dayGan],
     jie: {
@@ -225,9 +207,9 @@ export function buildChart(input) {
     taiXi: eight.getTaiXi(),
     mingGong: eight.getMingGong(),
     shenGong: eight.getShenGong(),
-    trigram: lifeTrigram(corrected.year, gender === 1),
     elements: elementCount(pillars),
     pillars,
+    reading,
     yun: {
       forward: yun.isForward(),
       startYear: yun.getStartYear(),

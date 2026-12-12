@@ -46,7 +46,8 @@ test('晚子时日柱可以算当天，换日只留在计算里', () => {
   assert.equal(nextDay.pillars[2].ganZhi, '甲戌');
   assert.equal(nextDay.pillars[3].ganZhi, '甲子');
   assert.equal(sameDay.yun.forward, false);
-  assert.equal(sameDay.trigram.name, '坎');
+  assert.equal(sameDay.reading.pattern, '正财格');
+  assert.equal(sameDay.reading.status, '未纯');
 });
 
 test('乌鲁木齐的真太阳时可以把巳时校正到卯时', () => {
@@ -85,14 +86,14 @@ test('时辰不详时按正午估，并且不拿经度改年月日', () => {
   assert.equal(chart.deltaMinutes, 0);
 });
 
-test('日干和年支标出柱上神煞，自坐按本柱干支', () => {
+test('自坐按本柱干支，月令按子平真诠取正官', () => {
   const chart = buildChart({ ...base, year: 1990, month: 1, day: 27, hour: 8, minute: 30 });
-  assert.ok(chart.pillars[0].stars.includes('天乙贵人'));
-  assert.ok(chart.pillars[0].stars.includes('劫煞'));
-  assert.ok(chart.pillars[1].stars.includes('华盖'));
-  assert.ok(chart.pillars[2].stars.includes('华盖'));
   assert.equal(chart.pillars[3].selfSeat, '衰');
   assert.equal(chart.pillars[3].starLuck, '墓');
+  assert.equal(chart.reading.pattern, '正官格');
+  assert.equal(chart.reading.usage, '顺用');
+  assert.equal(chart.reading.status, '成格');
+  assert.equal(chart.pillars[0].stars, undefined);
 });
 
 test('农历正月初一换回同一张公历盘', () => {

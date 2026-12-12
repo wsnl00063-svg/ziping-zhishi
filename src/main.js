@@ -1,5 +1,6 @@
 import { beijingNow, buildChart } from './chart.js';
 import { PLACES, placeById } from './places.js';
+import { luckRelation } from './zhenquan.js';
 
 const GODS = [
   ['比肩', '同五行，同阴阳'],
@@ -54,7 +55,7 @@ fillForm(readLast() || {
   placeId: 'jingdezhen',
   longitude: '',
   sect: 2,
-  yunSect: 2
+  yunSect: 1
 });
 syncForm();
 submitForm();
@@ -76,7 +77,7 @@ function header() {
     h('div', {}, [
       h('div', { class: 'mark' }, '盘'),
       h('h1', {}, '自用排盘'),
-      h('p', { class: 'lede' }, '按出生时间排出四柱、大运、流年和流月。干支只作历法结构，页面不写吉凶。')
+      h('p', { class: 'lede' }, '按沈孝瞻《子平真诠》的月令格局排出四柱。只看成破，不写健康、婚姻、官司或财运。')
     ])
   ]);
 }
@@ -102,8 +103,7 @@ function formView() {
       check('unknownHour', '时辰不详，按正午估算')
     ]),
     h('div', { class: 'grid' }, [
-      h('p', { class: 'note span-3' }, '晚子时固定为 23 点后日柱仍算当天。'),
-      choiceField('起运', 'yunSect', [['2', '算到分钟'], ['1', '只算天数']], 'span-3')
+      h('p', { class: 'note span-3' }, '晚子时固定为 23 点后日柱仍算当天。起运按子平旧法，三日折一岁。')
     ]),
     h('div', { class: 'actions' }, [
       h('button', { type: 'submit' }, '排盘'),
@@ -131,7 +131,7 @@ function resultNode() {
 
 function footer() {
   return h('footer', {}, [
-    '四柱、十神、藏干、大运和流年描述的是历法结构，不判断健康、婚姻、官司或财运。神煞按常见口诀标在干支上，各家取法并不相同。真太阳时只按经度把钟表时间换成分钟，没有加入均时差。宅命卦按公历年份对照，不参与四柱。数据只存在这台浏览器里。',
+    '判断只取《子平真诠》原著的月令用神：财官印食顺用，煞伤劫刃逆用，再看成破。不采用后来的扶抑、调候，也不用神煞、星座或宅命卦。不判断健康、婚姻、官司或财运。真太阳时只按经度把钟表时间换成分钟，没有加入均时差。起运按三日折一岁。数据只存在这台浏览器里。',
     h('form', { method: 'post', action: '/logout', class: 'logout' }, [
       h('button', { type: 'submit', class: 'quiet' }, '退出登录')
     ])
@@ -196,10 +196,9 @@ function renderResult() {
       fact('公历', chart.solarText),
       fact('农历', chart.lunarText),
       fact('年柱生肖', chart.zodiac),
-      fact('星座', `${chart.sign}座`),
       fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
       fact('节气', `${chart.jie.prev} → ${chart.jie.next}`),
-      fact('起运', `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${chart.yun.startHour}小时，${chart.yun.startText}`),
+      fact('起运', yunText(chart)),
       fact('时间校正', correctionText(chart))
     ]),
     h('div', { class: 'pillars' }, chart.pillars.map(pillarCard)),
@@ -212,35 +211,35 @@ function renderResult() {
       fact('胎元', chart.taiYuan),
       fact('胎息', chart.taiXi),
       fact('命宫', chart.mingGong),
-      fact('身宫', chart.shenGong),
-      fact('宅命卦', `${chart.trigram.name} · ${chart.trigram.group}`)
+      fact('身宫', chart.shenGong)
     ]),
+    readingBlock(chart.reading),
     h('p', { class: 'note' }, '五行个数把天干和藏干各计一次。星运是日主在该地支的十二长生，自坐是本柱天干在本柱地支的十二长生。'),
     h('p', { class: 'note' }, GODS.map(([name, line]) => `${name}：${line}`).join('。') + '。'),
     luckBlock('大运', chart.dayun.map((item, index) => luckButton(
       `${item.ganZhi}`,
-      `${item.startYear}–${item.endYear} · ${item.startAge}岁`,
+      luckSub(`${item.startYear}–${item.endYear} · ${item.startAge}岁`, item.detail, chart.reading),
       index === selection.dayun,
       () => { selection = { dayun: index, year: 0, month: 0 }; renderResult(); }
     ))),
     luckBlock('流年', dayun.years.map((item, index) => luckButton(
       item.ganZhi,
-      `${item.year} · ${item.age}岁`,
+      luckSub(`${item.year} · ${item.age}岁`, item.detail, chart.reading),
       index === selection.year,
       () => { selection.year = index; selection.month = 0; renderResult(); }
     ))),
     luckBlock('流月', year.months.map((item, index) => luckButton(
       item.ganZhi,
-      item.name,
+      luckSub(item.name, item.detail, chart.reading),
       index === selection.month,
       () => { selection.month = index; renderResult(); }
     ))),
     h('div', { class: 'block' }, [
       h('h2', {}, '当前大运、流年、流月'),
       h('div', { class: 'flow-cards' }, [
-        flowCard('大运', dayun.detail, dayun.ganZhi),
-        flowCard('流年', year.detail, year.ganZhi),
-        flowCard('流月', month.detail, `${month.name} ${month.ganZhi}`)
+        flowCard('大运', dayun.detail, dayun.ganZhi, chart.reading),
+        flowCard('流年', year.detail, year.ganZhi, chart.reading),
+        flowCard('流月', month.detail, `${month.name} ${month.ganZhi}`, chart.reading)
       ])
     ])
   );
@@ -257,16 +256,42 @@ function pillarCard(pillar) {
       meta('星运', pillar.starLuck),
       meta('自坐', pillar.selfSeat),
       meta('空亡', pillar.void),
-      meta('纳音', pillar.nayin),
-      h('div', {}, [h('span', {}, '神煞'), h('div', { class: 'stars' }, pillar.stars.length ? pillar.stars.map((star) => h('i', {}, star)) : '—')])
+      meta('纳音', pillar.nayin)
     ])
   ]);
 }
 
-function flowCard(label, detail, title) {
+function readingBlock(reading) {
+  return h('section', { class: 'reading' }, [
+    h('h2', {}, '子平真诠'),
+    h('div', { class: 'facts' }, [
+      fact('月令', reading.monthText),
+      fact('格局', reading.pattern),
+      fact('用法', reading.usage),
+      fact('用神', reading.usefulText),
+      fact('相神', reading.supportText),
+      fact('忌神', reading.tabooText),
+      fact('判断', reading.status)
+    ]),
+    h('p', { class: 'note' }, `${reading.reasons.join('。')}。`),
+    h('p', { class: 'note' }, '只写月令的成格、有破或未纯，不写女命、疾病、婚姻或神煞。大运上的助用、犯忌、平，只看该运天干的十神对用神，不写成将来的事。')
+  ]);
+}
+
+function yunText(chart) {
+  const hour = chart.yun.startHour ? `${chart.yun.startHour}小时` : '';
+  return `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${hour}，${chart.yun.startText}`;
+}
+
+function luckSub(text, detail, reading) {
+  if (!detail) return text;
+  return `${text} · ${luckRelation(reading, detail.ganGod)}`;
+}
+
+function flowCard(label, detail, title, reading) {
   if (!detail) return h('article', { class: 'pillar' }, [h('div', { class: 'god' }, label), h('div', { class: 'char' }, '童限'), h('p', { class: 'note' }, '这一段还没有大运干支。')]);
   return h('article', { class: 'pillar' }, [
-    h('div', { class: 'god' }, `${label} · ${detail.ganGod}`),
+    h('div', { class: 'god' }, `${label} · ${detail.ganGod} · ${luckRelation(reading, detail.ganGod)}`),
     h('div', { class: `char ${ELEMENT[detail.gan]}` }, detail.gan),
     h('div', { class: `char ${ELEMENT[detail.zhi]}` }, detail.zhi),
     h('div', { class: 'meta' }, [
@@ -314,7 +339,7 @@ function readForm() {
     unknownHour: form.elements.unknownHour.checked,
     placeId: form.elements.placeId.value || 'jingdezhen',
     sect: 2,
-    yunSect: Number(form.elements.yunSect.value) === 1 ? 1 : 2,
+    yunSect: 1,
     longitude: null
   };
   if (![input.year, input.month, input.day, input.hour, input.minute].every(Number.isFinite)) throw new Error('年月日时分要填数字。');
@@ -341,7 +366,6 @@ function fillForm(input) {
   form.elements.unknownHour.checked = Boolean(input.unknownHour);
   form.elements.placeId.value = input.placeId || 'jingdezhen';
   form.elements.longitude.value = input.longitude ?? '';
-  form.elements.yunSect.value = String(input.yunSect || 2);
 }
 
 function syncForm() {
