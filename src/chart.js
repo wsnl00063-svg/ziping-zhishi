@@ -241,3 +241,13 @@ export function defaultSelection(chart, now = Date.now()) {
   const month = years[year].months.findIndex((item) => item.ganZhi === monthGz);
   return { dayun, year, month: Math.max(0, month) };
 }
+
+// A solar-term year starts in February. The last 小寒 and the next 立春
+// are the following January and February, not the beginning of this calendar year.
+export function solarMonthDates(year) {
+  const table = Solar.fromYmd(year, 6, 1).getLunar().getJieQiTable();
+  return [...JIE.slice(0, 11), 'XIAO_HAN', 'LI_CHUN'].map((name) => {
+    const solar = table[name];
+    return { date: solar.getMonth() + '月' + solar.getDay() + '日', exact: solar.toYmdHms() };
+  });
+}
