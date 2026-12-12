@@ -154,7 +154,7 @@ export function buildChart(input) {
     if (key === 'day') pillar.ganGod = '日主';
     return { key, ...pillar };
   });
-  const reading = judgeChart(pillars);
+  const reading = judgeChart(input.unknownHour ? pillars.slice(0, 3) : pillars);
   const dayun = yun.getDaYun(8).map((item) => {
     const ganZhi = item.getGanZhi();
     const detail = pillarFromGanZhi(ganZhi, dayGan);

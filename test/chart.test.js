@@ -47,7 +47,8 @@ test('晚子时日柱可以算当天，换日只留在计算里', () => {
   assert.equal(nextDay.pillars[3].ganZhi, '甲子');
   assert.equal(sameDay.yun.forward, false);
   assert.equal(sameDay.reading.pattern, '正财格');
-  assert.equal(sameDay.reading.status, '未纯');
+  assert.equal(sameDay.reading.status, '待核');
+  assert.match(sameDay.reading.reasons.join(''), /比劫是否强/);
 });
 
 test('乌鲁木齐的真太阳时可以把巳时校正到卯时', () => {

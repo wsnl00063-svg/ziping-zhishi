@@ -193,9 +193,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .meta { margin-top: 10px; text-align: left; display: grid; gap: 6px; font-size: 13px; }
 
-.reading { margin: 8px 0 18px; }
-
-.reading h2 { margin: 0 0 10px; font-size: 22px; }
+.reading { margin-bottom: 18px; }
 
 .elements { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 16px 0; }
 
@@ -209,7 +207,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .luck { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
 
 .luck button {
-  min-width: 92px;
+  min-width: 120px;
+  flex-shrink: 0;
+  padding: 9px 12px;
   background: #fff;
   color: var(--ink);
   text-align: left;
@@ -221,7 +221,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: white;
 }
 
-.luck small { display: block; opacity: 0.8; }
+.luck small { display: block; opacity: 0.8; margin-top: 4px; font-size: 12px; }
 
 .block { margin-top: 18px; }
 
@@ -242,4 +242,43 @@ footer { margin-top: 18px; }
   body { background: white; }
   .sheet, .saved, footer, .actions { display: none; }
   .result { box-shadow: none; }
+}
+
+.reading, .periods { margin-top: 26px; }
+.reading h2, .periods h2, .period-nav h2 {
+  margin: 0 0 14px;
+  font: 600 21px/1.5 "Songti SC", "Noto Serif CJK SC", serif;
+}
+.reading .facts { grid-template-columns: 1fr 1fr; font-size: 15px; line-height: 1.55; }
+.interpretation {
+  background: #f6eddf;
+  border-left: 3px solid var(--cinnabar);
+  padding: 13px 16px;
+}
+.interpretation h3, .period h3 { font-size: 16px; margin: 0; color: var(--cinnabar); }
+.interpretation p, .period p { margin: 5px 0 0; line-height: 1.7; }
+.interpretation p { font-size: 15px; }
+.caution { color: var(--cinnabar); font-size: 14px; }
+.period-nav { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 18px; }
+.period-nav h2 { margin: 0; }
+.period-nav button { border-color: var(--line); padding: 7px 12px; font-size: 14px; }
+.period { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; padding: 15px 0; border-top: 1px solid var(--line); }
+.period h3 { line-height: 1.7; }
+.period small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.period p:first-child { margin-top: 0; }
+.period .focus { color: var(--cinnabar); font-size: 15px; }
+.period .links { font-size: 14px; color: var(--muted); }
+.reference { border-top: 1px solid var(--line); padding: 10px 0; }
+summary { cursor: pointer; color: var(--cinnabar); font-size: 14px; line-height: 1.75; }
+.period summary { font-size: 13px; margin-top: 5px; }
+summary:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+.flow-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; }
+@media (max-width: 620px) {
+  .period, .reading .facts, .flow-cards { grid-template-columns: minmax(0, 1fr); }
+  .period { gap: 5px; }
+  .period small { display: inline; margin-left: 12px; }
+  .period p { font-size: 15px; }
+  .interpretation { padding: 10px 12px; }
+  .interpretation h3 { line-height: 1.65; }
+  .reading .facts span { display: inline-block; margin-right: 10px; }
 }

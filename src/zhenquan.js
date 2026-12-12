@@ -1,26 +1,16 @@
-import { LunarUtil } from 'lunar-javascript';
+import { CLASH, HE, element, hideOf, monthMeet, natalEvidence, roots, tenGod } from './relations.js';
 
-const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
-const HE = { 甲: '己', 己: '甲', 乙: '庚', 庚: '乙', 丙: '辛', 辛: '丙', 丁: '壬', 壬: '丁', 戊: '癸', 癸: '戊' };
 const YANG_REN = { 甲: '卯', 丙: '午', 戊: '午', 庚: '酉', 壬: '子' };
-const LU = { 甲: '寅', 乙: '卯', 丙: '巳', 丁: '午', 戊: '巳', 己: '午', 庚: '申', 辛: '酉', 壬: '亥', 癸: '子' };
+// The yang stem of the stored element can be visible without a literal hidden-stem match.
+// 《论财》 gives 甲透未库. Keep this reading distinct from exact exposure.
+const STORE = { 辰: '壬', 戌: '丙', 丑: '庚', 未: '甲' };
 const QI_ROLE = ['本气', '中气', '余气'];
-const TOU_PRIORITY = ['正官', '七杀', '正财', '偏财', '正印', '偏印', '食神', '伤官'];
 const LU_PICK = ['正官', '七杀', '正财', '偏财', '食神'];
 const WEALTH = ['正财', '偏财'];
 const RESOURCE = ['正印', '偏印'];
-const OUTPUT = ['食神', '伤官'];
-
-function tenGod(day, gan) {
-  return LunarUtil.SHI_SHEN[day + gan];
-}
-
-function hideOf(zhi) {
-  return LunarUtil.ZHI_HIDE_GAN[zhi] || [];
-}
 
 function rooted(gan, branches) {
-  return branches.some((zhi) => hideOf(zhi)[0] === gan || LU[gan] === zhi);
+  return branches.some((zhi) => roots(gan, zhi).length > 0);
 }
 
 function ofGods(stems, names) {
@@ -39,8 +29,8 @@ function monthClashed(monthZhi, branches) {
 }
 
 function heNote(gan, pillars) {
-  if (!gan || !pillars.some((pillar) => pillar.gan === HE[gan])) return '';
-  return `${gan}与${HE[gan]}相合，只记合绊，不写作合化`;
+  if (!gan || !pillars.some((pillar) => pillar.gan === gan) || !pillars.some((pillar) => pillar.gan === HE[gan])) return '';
+  return `${gan}与${HE[gan]}相合，合绊或合化均需另核`;
 }
 
 function settle({ notes, breaks, saves, missing, unseen, soft, monthZhi }) {
@@ -69,18 +59,46 @@ function settle({ notes, breaks, saves, missing, unseen, soft, monthZhi }) {
   return { status, reasons: reasons.filter(Boolean) };
 }
 
-function profile(kind) {
-  if (kind === '正官') return { usage: '顺用', support: ['财', '印'], supportGods: WEALTH.concat(RESOURCE), taboo: ['伤官', '七杀'], tabooGods: ['伤官', '七杀'] };
-  if (kind === '正财' || kind === '偏财') return { usage: '顺用', support: ['食伤', '官'], supportGods: OUTPUT.concat(['正官']), taboo: ['比劫'], tabooGods: ['比肩', '劫财'] };
-  if (kind === '正印' || kind === '偏印') return { usage: '顺用', support: ['官杀', '劫财'], supportGods: ['正官', '七杀', '劫财'], taboo: ['财'], tabooGods: WEALTH };
-  if (kind === '食神') return { usage: '顺用', support: ['财'], supportGods: WEALTH, taboo: ['偏印'], tabooGods: ['偏印'] };
-  if (kind === '伤官') return { usage: '逆用', support: ['印', '财'], supportGods: RESOURCE.concat(WEALTH), taboo: ['正官'], tabooGods: ['正官'] };
-  if (kind === '七杀') return { usage: '逆用', support: ['食神'], supportGods: ['食神'], taboo: ['财', '印'], tabooGods: WEALTH.concat(RESOURCE) };
-  return null;
+// 《论财》 separates 财用伤官, 财用食生, 生官 and 佩印.
+// Visible stems alone cannot establish the comparative strength required by these examples.
+function assessWealth(stems, branches, monthZhi) {
+  const peers = ofGods(stems, ['比肩', '劫财']);
+  const hurt = ofGods(stems, ['伤官']);
+  const food = ofGods(stems, ['食神']);
+  const kill = ofGods(stems, ['七杀']);
+  const officer = ofGods(stems, ['正官']);
+  const resource = ofGods(stems, RESOURCE);
+  const reasons = [];
+  if (hurt.length) {
+    const limits = [];
+    if (hurt.length > 1) limits.push('伤官' + (hurt.length === 2 ? '两' : '三') + '透');
+    if (!peers.length) limits.push('天干未见比劫');
+    else if (!branches.some((zhi) => roots(peers[0].gan, zhi).length)) {
+      limits.push('仅凭透出的比劫，不能认定比劫强');
+    }
+    reasons.push(limits.length
+      ? limits.join('，') + '。不宜直接套用《论财》中以一位伤官化劫的例子'
+      : '虽见一位伤官和比劫，仍须核实财是否不甚旺、比劫是否强，才能论财用伤官');
+  }
+  if (food.length) {
+    reasons.push(officer.length ? '食神与正官同透，不合《论财》中用食而不露官的例子' : '食神可生财，还须看日主能否承受泄耗');
+  }
+  if (kill.length) {
+    const check = stems.filter((s) => s.gan === HE[kill[0].gan] || s.god === '食神');
+    reasons.push(check.length ? '七杀透出，另见' + check.map((s) => s.gan + s.god).join('、') + '，合杀或制杀能否成立仍待核实'
+      : '七杀透出，须查有无合杀、制杀的条件');
+  }
+  if (officer.length && !kill.length && !hurt.length) reasons.push('正官透出，财能生官，仍需核实财与日主的强弱');
+  if (resource.length) reasons.push('印星透出，须看财印的位置与生克是否相碍');
+  if (peers.length && !hurt.length && !food.length) reasons.push('比劫透出，是否构成夺财还要比较财与比劫的强弱');
+  if (!reasons.length) reasons.push('天干所见不足以认定财格的具体用法');
+  if (monthClashed(monthZhi, branches)) reasons.push('月支遇冲，需查有无会合解冲');
+  return { usage: '顺用', status: '待核', reasons };
 }
 
 function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
-  const rule = profile(kind);
+  if (WEALTH.includes(kind)) return assessWealth(stems, branches, monthZhi);
+  const usage = ['七杀', '伤官'].includes(kind) ? '逆用' : '顺用';
   const notes = [];
   const breaks = [];
   const saves = [];
@@ -89,12 +107,10 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
 
   const wealth = ofGods(stems, WEALTH);
   const resource = ofGods(stems, RESOURCE);
-  const output = ofGods(stems, OUTPUT);
   const food = ofGods(stems, ['食神']);
   const hurt = ofGods(stems, ['伤官']);
   const officer = ofGods(stems, ['正官']);
   const kill = ofGods(stems, ['七杀']);
-  const peer = ofGods(stems, ['比肩', '劫财']);
   const owl = ofGods(stems, ['偏印']);
   const robbery = ofGods(stems, ['劫财']);
 
@@ -109,16 +125,6 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
         saves.push(wealth.length && resource.length ? '官逢财印，财印相隔' : wealth.length ? '官逢财相生' : '官逢印相护');
       }
     } else if (!hurt.length && !kill.length) missing = '官星未见财印';
-  } else if (kind === '正财' || kind === '偏财') {
-    if (peer.length && !output.length) breaks.push('比劫夺财');
-    else if (peer.length && output.length) {
-      saves.push('食伤化劫生财');
-      breaks.push('比劫透出');
-    }
-    else if (output.length) saves.push('财逢食伤相生');
-    else if (officer.length) saves.push('财生官护财');
-    else if (resource.length && apart(resource, wealth)) saves.push('财印相隔，两不相碍');
-    else missing = '财星未见食伤或官';
   } else if (kind === '正印' || kind === '偏印') {
     const wealthRooted = wealth.some((stem) => rooted(stem.gan, branches));
     const hasKillOrOfficer = officer.length || kill.length;
@@ -158,35 +164,14 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
     else missing = '七杀未见食神制伏';
   }
 
-  return { ...rule, ...settle({ notes, breaks, saves, missing, unseen: !usefulSeen, soft: false, monthZhi }) };
-}
-
-function stemList(pillars, day) {
-  return [0, 1, 3].map((index) => ({ index, gan: pillars[index].gan, god: tenGod(day, pillars[index].gan) }));
-}
-
-function finish(pattern, usage, usefulGod, usefulState, support, taboo, verdict, monthText, gods) {
-  const rule = gods || profile(usefulGod) || { supportGods: [], tabooGods: [] };
-  return {
-    school: '子平真诠',
-    pattern,
-    usage,
-    usefulGod,
-    usefulText: usefulGod ? `${usefulGod}，${usefulState}` : '未取到财官杀食',
-    supportText: support.length ? support.join('、') : '无',
-    tabooText: taboo.length ? taboo.join('、') : '无',
-    supportGods: rule.supportGods,
-    tabooGods: rule.tabooGods,
-    status: verdict.status,
-    reasons: verdict.reasons,
-    monthText
-  };
+  return { usage, ...settle({ notes, breaks, saves, missing, unseen: !usefulSeen, soft: false, monthZhi }) };
 }
 
 export function judgeChart(pillars) {
   const day = pillars[2].gan;
   const monthZhi = pillars[1].zhi;
-  const stems = stemList(pillars, day);
+  const evidence = natalEvidence(pillars);
+  const { stems } = evidence;
   const branches = pillars.map((pillar) => pillar.zhi);
   const qi = hideOf(monthZhi).map((gan, index) => ({
     gan,
@@ -194,6 +179,51 @@ export function judgeChart(pillars) {
     god: tenGod(day, gan)
   }));
   const monthText = qi.map((item) => `${item.role}${item.gan}${item.god}`).join('、');
+
+  function finish(pattern, usage, usefulGod, usefulState, verdict) {
+    return {
+      school: '子平真诠', pattern, usage, usefulGod,
+      usefulText: usefulGod ? usefulGod + '，' + usefulState : usefulState,
+      monthText, evidence, status: verdict.status, reasons: verdict.reasons,
+      wealth: WEALTH.includes(usefulGod), mixedMonth: Boolean(STORE[monthZhi])
+    };
+  }
+
+  const ben = qi[0];
+  const direct = qi.filter((item) => stems.some((stem) => stem.gan === item.gan));
+  const meet = monthMeet(branches);
+  if (meet) {
+    const center = hideOf(meet[1])[0];
+    const god = tenGod(day, center);
+    const feature = { 比肩: '比劫', 劫财: '比劫', 食神: '食伤', 伤官: '食伤', 正财: '财', 偏财: '财', 正官: '官杀', 七杀: '官杀', 正印: '印', 偏印: '印' }[god];
+    return finish('月令会支', '待核', '', meet + '，' + element(center) + '属' + feature, {
+      status: '待核', reasons: ['原局三支齐见，月令参与' + meet + '，须与透干一起看，暂不判成化或改格']
+    });
+  }
+  const store = STORE[monthZhi];
+  const indirect = store && stems.find((s) => s.gan === store);
+  if (store && direct.length > 1) {
+    return finish('杂气兼透', '待核', '', direct.map((t) => t.gan + t.god).join('、'), {
+      status: '待核', reasons: ['《论杂气如何取用》兼看所透之干，须辨彼此生克，不按固定次序取一种']
+    });
+  }
+  if (indirect && !direct.length && ['比肩', '劫财'].includes(indirect.god)) {
+    return finish('杂气月', '待核', '', store + indirect.god + '见于' + indirect.label, {
+      status: '待核', reasons: ['与库中五行同气的比劫透出，尚不足以确定取格方向']
+    });
+  }
+  if (indirect && !direct.length) {
+    evidence.reveals = monthZhi + '为' + element(store) + '库，' + indirect.label + '见' + store;
+    const inner = evaluate(indirect.god, stems, branches, monthZhi, true);
+    inner.reasons.unshift('按库中五行取' + store + '为候选，与藏干同字透出分开看');
+    inner.status = '待核';
+    return finish(indirect.god + '格', inner.usage, indirect.god, store + '见于' + indirect.label, inner);
+  }
+  if (store && !direct.length) {
+    return finish('杂气月', '待核', '', '未见透干会支', {
+      status: '待核', reasons: ['仅凭月支本气不足以确定取格方向']
+    });
+  }
 
   if (YANG_REN[day] === monthZhi) {
     const officer = ofGods(stems, ['正官']);
@@ -225,45 +255,42 @@ export function judgeChart(pillars) {
     const he = heNote(usefulGan, pillars);
     if (he) verdict.reasons.push(he);
     const usefulGod = officer.length ? '正官' : kill.length ? '七杀' : '官杀';
-    return finish('阳刃格', '逆用', usefulGod, hasControl ? '透干' : '未见', ['官杀', '财印'], ['伤官'], verdict, monthText, {
-      supportGods: ['正官', '七杀', '正财', '偏财', '正印', '偏印'],
-      tabooGods: ['伤官']
-    });
+    return finish('阳刃格', '逆用', usefulGod, hasControl ? '透干' : '未见', verdict);
   }
 
-  const ben = qi[0];
-  if (ben.god === '比肩' || ben.god === '劫财') {
-    const pattern = ben.god === '比肩' ? '建禄格' : '月劫格';
+  const active = store ? direct[0] : ben;
+  if (active.god === '比肩' || active.god === '劫财') {
+    const pattern = active.god === '比肩' && !store ? '建禄格' : '月劫格';
     const picked = LU_PICK.map((name) => ofGods(stems, [name])[0]).find(Boolean);
     if (!picked) {
-      return finish(pattern, '月令另取', '', '未透', [], [], {
+      return finish(pattern, '月令另取', '', '未取到财官杀食', {
         status: '未成',
         reasons: ['月令与日主同气，不能自为用神', '财官杀食都未透干']
-      }, monthText);
+      });
     }
     const inner = evaluate(picked.god, stems, branches, monthZhi, true);
     inner.reasons.unshift(`${pattern}另取${picked.god}`);
     const he = heNote(picked.gan, pillars);
     if (he) inner.reasons.push(he);
-    return finish(pattern, '月令另取', picked.god, `${picked.gan}透干`, inner.support, inner.taboo, inner, monthText);
+    return finish(pattern, '月令另取', picked.god, `${picked.gan}透干`, inner);
   }
 
-  const tou = qi.filter((item) => stems.some((stem) => stem.gan === item.gan) && TOU_PRIORITY.includes(item.god));
-  let chosen = ben;
-  if (!tou.some((item) => item.gan === ben.gan) && tou.length) {
-    chosen = [...tou].sort((a, b) => TOU_PRIORITY.indexOf(a.god) - TOU_PRIORITY.indexOf(b.god))[0];
+  const tou = direct.filter((item) => !['比肩', '劫财'].includes(item.god));
+  if (tou.length > 1) {
+    return finish('多干并透', '待核', '', tou.map((t) => t.gan + t.god).join('、'), {
+      status: '待核',
+      reasons: ['月令有多种藏干透出，须比较位置、会支与相互生克，暂不指定主格']
+    });
   }
-  const seen = stems.some((stem) => stem.gan === chosen.gan);
+  const chosen = tou[0] || ben;
+  const seen = tou.length > 0;
   const inner = evaluate(chosen.god, stems, branches, monthZhi, seen);
+  if (WEALTH.includes(chosen.god)) {
+    const primary = pillars.flatMap(({ zhi }, i) => element(hideOf(zhi)[0]) === element(chosen.gan)
+      ? ['年月日时'[i] + '支' + zhi] : []);
+    if (primary.length > 1) inner.reasons.unshift(primary.join('、') + '的本气均属' + element(chosen.gan) + '，财星在地支有多处根气');
+  }
   const he = heNote(chosen.gan, pillars);
   if (he) inner.reasons.push(he);
-  return finish(`${chosen.god}格`, inner.usage, chosen.god, seen ? `${chosen.gan}透干` : `${chosen.gan}未透`, inner.support, inner.taboo, inner, monthText);
-}
-
-export function luckRelation(reading, ganGod) {
-  if (!reading || !ganGod || ganGod === '日主') return '平';
-  if (reading.usefulGod && ganGod === reading.usefulGod) return '助用';
-  if (reading.supportGods?.includes(ganGod)) return '助用';
-  if (reading.tabooGods?.includes(ganGod)) return '犯忌';
-  return '平';
+  return finish(chosen.god + '格', inner.usage, chosen.god, chosen.gan + (seen ? '透干' : '未透'), inner);
 }

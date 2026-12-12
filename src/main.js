@@ -1,6 +1,6 @@
 import { beijingNow, buildChart, defaultSelection } from './chart.js';
 import { PLACES, placeById } from './places.js';
-import { luckRelation } from './zhenquan.js';
+import { analyzePeriods } from './relations.js';
 
 const GODS = [
   ['比肩', '同五行，同阴阳'],
@@ -77,7 +77,7 @@ function header() {
     h('div', {}, [
       h('div', { class: 'mark' }, '盘'),
       h('h1', {}, '自用排盘'),
-      h('p', { class: 'lede' }, '按沈孝瞻《子平真诠》的月令格局排出四柱。只看成破，不写健康、婚姻、官司或财运。')
+      h('p', { class: 'lede' }, '从月令读原局，再看大运、流年、流月各添了什么。')
     ])
   ]);
 }
@@ -131,7 +131,7 @@ function resultNode() {
 
 function footer() {
   return h('footer', {}, [
-    '判断只取《子平真诠》原著的月令用神：财官印食顺用，煞伤劫刃逆用，再看成破。不采用后来的扶抑、调候，也不用神煞、星座或宅命卦。不判断健康、婚姻、官司或财运。真太阳时按出生地经度和当时的均时差校正。起运按三日折一岁。数据只存在这台浏览器里。',
+    '四柱由 lunar-javascript 排出。解读参照《子平真诠》部分篇章，属程序推演，不据此预测具体事件。真太阳时按出生地经度和当时的均时差校正。起运按三日折一岁。数据只存在这台浏览器里。',
     h('form', { method: 'post', action: '/logout', class: 'logout' }, [
       h('button', { type: 'submit', class: 'quiet' }, '退出登录')
     ])
@@ -188,6 +188,9 @@ function renderResult() {
   const dayun = chart.dayun[selection.dayun];
   const year = dayun.years[selection.year];
   const month = year.months[selection.month];
+  const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars,
+    [dayun.detail, year.detail, month.detail]);
+  const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), (node) => node.dataset.section));
   root.replaceChildren(
     h('div', { class: 'facts' }, [
       fact('盘主', chart.name || '未命名'),
@@ -214,36 +217,49 @@ function renderResult() {
       fact('命宫', chart.mingGong),
       fact('身宫', chart.shenGong)
     ]),
-    readingBlock(chart.reading),
-    h('p', { class: 'note' }, '五行个数把天干和藏干各计一次。星运是日主在该地支的十二长生，自坐是本柱天干在本柱地支的十二长生。'),
-    h('p', { class: 'note' }, GODS.map(([name, line]) => `${name}：${line}`).join('。') + '。'),
+    readingBlock(chart),
+    h('div', { class: 'period-nav' }, [
+      h('h2', {}, '选择岁运'),
+      h('button', { type: 'button', class: 'quiet', onclick: () => {
+        selection = defaultSelection(chart);
+        renderResult();
+      } }, '恢复默认')
+    ]),
     luckBlock('大运', chart.dayun.map((item, index) => luckButton(
       `${item.ganZhi}`,
-      luckSub(`${item.startYear}–${item.endYear} · ${item.startAge}岁`, item.detail, chart.reading),
+      luckSub(`${item.startYear}–${item.endYear} · ${item.startAge}岁`, item.detail),
       index === selection.dayun,
       () => { selection = { dayun: index, year: 0, month: 0 }; renderResult(); }
     ))),
     luckBlock('流年', dayun.years.map((item, index) => luckButton(
       item.ganZhi,
-      luckSub(`${item.year} · ${item.age}岁`, item.detail, chart.reading),
+      luckSub(`${item.year} · ${item.age}岁`, item.detail),
       index === selection.year,
       () => { selection.year = index; selection.month = 0; renderResult(); }
     ))),
     luckBlock('流月', year.months.map((item, index) => luckButton(
       item.ganZhi,
-      luckSub(item.name, item.detail, chart.reading),
+      luckSub(item.name, item.detail),
       index === selection.month,
       () => { selection.month = index; renderResult(); }
     ))),
-    h('div', { class: 'block' }, [
-      h('h2', {}, '所选大运、流年、流月'),
+    periodsBlock(layers, [dayun.startYear + '–' + dayun.endYear, year.year + '年', month.name + '起']),
+    h('details', { class: 'reference', 'data-section': 'cards' }, [
+      h('summary', {}, '查看所选岁运的藏干、星运与纳音'),
       h('div', { class: 'flow-cards' }, [
-        flowCard('大运', dayun.detail, dayun.ganZhi, chart.reading),
-        flowCard('流年', year.detail, year.ganZhi, chart.reading),
-        flowCard('流月', month.detail, `${month.name} ${month.ganZhi}`, chart.reading)
+        flowCard('大运', dayun.detail, dayun.ganZhi),
+        flowCard('流年', year.detail, year.ganZhi),
+        flowCard('流月', month.detail, `${month.name} ${month.ganZhi}`)
       ])
+    ]),
+    h('details', { class: 'reference', 'data-section': 'terms' }, [
+      h('summary', {}, '术语与计算口径'),
+      h('p', { class: 'note' }, '月令指月支。这里的用神是取格的着眼点。透出指地支所藏的同一个字出现在天干上。根气按地支是否藏有同五行的天干列示，不能据此单独判断强弱。'),
+      h('p', { class: 'note' }, '五行个数把天干和藏干各计一次。星运是日主在该地支的十二长生，自坐是本柱天干在本柱地支的十二长生。'),
+      h('p', { class: 'note' }, GODS.map(([name, line]) => `${name}：${line}`).join('。') + '。'),
     ])
   );
+  root.querySelectorAll('details').forEach((node) => { node.open = expanded.has(node.dataset.section); });
   // 流月列表在手机上需要横向滚动。只移动列表，不改变页面纵向位置。
   root.querySelectorAll('.luck').forEach((list) => {
     const active = list.querySelector('[aria-pressed="true"]');
@@ -268,20 +284,52 @@ function pillarCard(pillar) {
   ]);
 }
 
-function readingBlock(reading) {
+function readingBlock(chart) {
+  const reading = chart.reading;
+  const { evidence } = reading;
+  const month = chart.pillars[1].zhi;
+  const review = reading.status === '待核' || chart.unknownHour;
+  const result = { 成格: '符合初步成格条件', 有破: '有破格因素', 未纯: '成败条件兼见', 未成: '成格条件不足' };
+  const title = ['初看' + reading.pattern, review ? '成败待核' : result[reading.status]];
   return h('section', { class: 'reading' }, [
-    h('h2', {}, '子平真诠'),
+    h('h2', {}, '原局 · ' + month + '月' + chart.dayMaster + chart.dayMasterElement),
+    chart.unknownHour && h('p', { class: 'caution' }, '时辰不详。图中时柱按正午估算，下方原局与岁运解读只用已知三柱。'),
     h('div', { class: 'facts' }, [
-      fact('月令', reading.monthText),
-      fact('格局', reading.pattern),
-      fact('用法', reading.usage),
-      fact('用神', reading.usefulText),
-      fact('相神', reading.supportText),
-      fact('忌神', reading.tabooText),
-      fact('判断', reading.status)
+      fact('月令藏干', reading.monthText),
+      fact('透干', evidence.reveals),
+      fact('日主以外的天干', evidence.stemText),
+      fact('日主根气', evidence.rootText)
     ]),
-    h('p', { class: 'note' }, `${reading.reasons.join('。')}。`),
-    h('p', { class: 'note' }, '只写月令的成格、有破或未纯，不写女命、疾病、婚姻或神煞。大运上的助用、犯忌、平，只看该运天干的十神对用神，不写成将来的事。')
+    h('div', { class: 'interpretation' }, [
+      h('h3', {}, title.join(' · ')),
+      ...reading.reasons.map((line) => h('p', {}, line + '。'))
+    ]),
+    h('details', { class: 'reference', 'data-section': 'natal' }, [
+      h('summary', {}, '《子平真诠》取格依据'),
+      h('p', {}, reading.usefulGod ? '暂取' + reading.usefulText + '（' + reading.usage + '）' : reading.usefulText),
+      h('p', { class: 'note' }, '《论用神变化》从月令看藏干与透出。《论十干得时不旺失时不弱》还要看各支根气。这里先列出取格方向，未穷尽会合与救应。'),
+      reading.mixedMonth && h('p', { class: 'note' }, '《论杂气如何取用》兼看透干与会支。《论财》汪学士例以未为木库而取天干甲木，程序据此将库中五行列为候选。'),
+      reading.wealth && h('p', { class: 'note' }, '《论财》分开讨论用食神与用伤官。书中用伤官化劫的例子，财不甚旺、比劫强，只透一位伤官。程序不凭十神的个数判定旺衰。')
+    ])
+  ]);
+}
+
+function periodsBlock(layers, times) {
+  return h('section', { class: 'periods', 'aria-live': 'polite' }, [
+    h('h2', {}, '岁运如何影响原局'),
+    ...layers.map((layer, i) => h('article', { class: 'period' }, [
+      h('h3', {}, [layer.label + ' · ' + layer.ganZhi, h('small', {}, times[i])]),
+      h('div', {}, [
+        h('p', {}, layer.headline + '。'),
+        layer.focus ? h('p', { class: 'focus' }, layer.focus) : null,
+        layer.links.length > 0 && h('p', { class: 'links' }, layer.links.join('。') + '。'),
+        layer.notes.length > 0 && h('details', { 'data-section': 'layer' + i }, [
+          h('summary', {}, '查看依据'),
+          h('p', { class: 'note' }, layer.notes.join('。') + '。')
+        ])
+      ])
+    ])),
+    h('p', { class: 'note' }, '参照《论行运》《论支中喜忌逢运透清》《论刑冲会合解法》。流年接着大运看，流月接着流年看。遇合、冲、刑只列关系，是否合化或解冲另论。')
   ]);
 }
 
@@ -290,15 +338,15 @@ function yunText(chart) {
   return `${chart.yun.forward ? '顺行' : '逆行'}，${chart.yun.startYear}年${chart.yun.startMonth}月${chart.yun.startDay}天${hour}，${chart.yun.startText}`;
 }
 
-function luckSub(text, detail, reading) {
+function luckSub(text, detail) {
   if (!detail) return text;
-  return `${text} · ${luckRelation(reading, detail.ganGod)}`;
+  return `${text} · ${detail.ganGod}`;
 }
 
-function flowCard(label, detail, title, reading) {
+function flowCard(label, detail, title) {
   if (!detail) return h('article', { class: 'pillar' }, [h('div', { class: 'god' }, label), h('div', { class: 'char' }, '童限'), h('p', { class: 'note' }, '这一段还没有大运干支。')]);
   return h('article', { class: 'pillar' }, [
-    h('div', { class: 'god' }, `${label} · ${detail.ganGod} · ${luckRelation(reading, detail.ganGod)}`),
+    h('div', { class: 'god' }, `${label} · ${detail.ganGod}`),
     h('div', { class: `char ${ELEMENT[detail.gan]}` }, detail.gan),
     h('div', { class: `char ${ELEMENT[detail.zhi]}` }, detail.zhi),
     h('div', { class: 'meta' }, [
