@@ -1,9 +1,9 @@
-import { plainBirth, plainPeriod } from '../src/plain.js';
+import { periodSummary } from '../src/plain.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyzePeriods } from '../src/relations.js';
 import { judgeChart } from '../src/zhenquan.js';
-import { buildChart } from '../src/chart.js';
+import { buildChart, solarMonthDates } from '../src/chart.js';
 
 function pillars(text) {
   return text.split(' ').map((ganZhi) => ({ gan: ganZhi[0], zhi: ganZhi[1] }));
@@ -201,39 +201,34 @@ test('同一张盘，女命和男命的格局相同', () => {
   assert.equal(byMinute.yun.startHour, 18);
 });
 
-test('白话版区分出生盘、十年、年份、月份，不把例子写成确定的事件', () => {
+test('干支对照只列原字和关系，不带格局评语与生活建议', () => {
   const natal = pillars('壬寅 乙巳 壬午 乙巳');
-  const birth = plainBirth(judgeChart(natal));
-  const layers = analyzePeriods(natal, pillars('戊申 丙午 庚子'));
-  const [long, year, month] = layers.map(plainPeriod);
-  assert.match(birth.text, /两次的“乙”/);
-  assert.match(long.text, /人手和办法/);
-  assert.match(year.text, /这十年/);
-  assert.match(month.text, /记录/);
-  assert.doesNotMatch(JSON.stringify([birth, long, year, month]), /七杀|伤官|六合|刑冲|透干|偏印|一定会|必然/);
-  assert.match(layers[0].headline, /七杀/);
-  assert.match(layers[0].links.join(''), /寅巳申/);
+  const [yun, year, month] = analyzePeriods(natal, pillars('戊申 丙午 庚子'));
+  assert.match(yun.facts.join(''), /年支寅、月支巳、时支巳均藏戊/);
+  assert.match(yun.facts.join(''), /相冲.*六合.*寅巳申/);
+  assert.match(year.facts.join(''), /日支午同支异干/);
+  assert.match(month.facts.join(''), /大运申均藏庚.*月干乙、时干乙相合/);
+  assert.doesNotMatch([yun, year, month].flatMap((p) => p.facts).join(''), /压力|成败|七杀|另看|制化|建议|比如/);
 });
 
-test('白话解读也跟随上下层变化，不只翻译一个天干', () => {
-  const natal = pillars('壬寅 乙巳 壬午 乙巳');
-  const a = analyzePeriods(natal, pillars('戊申 丙午 庚子')).map(plainPeriod);
-  const b = analyzePeriods(natal, pillars('戊午 丙午 庚子')).map(plainPeriod);
-  const c = analyzePeriods(natal, pillars('己酉 丙午 庚子')).map(plainPeriod);
-  assert.notDeepEqual(a[0], b[0]);
-  assert.notDeepEqual(a[1], c[1]);
-  assert.notEqual(a[1].title, c[1].title);
-  const [first] = analyzePeriods(natal, [null]).map(plainPeriod);
-  assert.match(first.title, /还没进入/);
+test('选择大运、流年、流月时保留跨年日期和精确交节时间', () => {
+  const dates = solarMonthDates(2026);
+  const d = { detail: {}, ganZhi: '甲子', startYear: 2021, endYear: 2030 };
+  const y = { year: 2026, ganZhi: '丙午' };
+  const m = { name: '大雪', ganZhi: '庚子' };
+  const { periods, range, exact } = periodSummary(d, y, m, dates, 10);
+  assert.deepEqual(periods.map((p) => p.value), ['甲子', '丙午', '庚子']);
+  assert.equal(range, '2026-12-07 至 2027-01-05');
+  assert.equal(exact, dates[10].exact + ' 至 ' + dates[11].exact);
+  assert.equal(periodSummary(d, y, { name: '小寒', ganZhi: '辛丑' }, dates, 11).range, '2027-01-05 至 2027-02-04');
 });
 
-test('十种关系都有白话解释，缺时辰时不引入第四柱', () => {
+test('未起运和出生时辰不详不额外添加干支', () => {
   const natal = pillars('壬寅 乙巳 壬午');
-  assert.doesNotMatch(plainBirth(judgeChart(natal)).text, /两次的“乙”/);
-  for (const gan of '甲乙丙丁戊己庚辛壬癸') {
-    const [period] = analyzePeriods(natal, [{ gan, zhi: '午' }]);
-    const simple = plainPeriod(period);
-    assert.ok(simple.title && simple.text);
-    assert.doesNotMatch(JSON.stringify(simple), /undefined|NaN|时柱/);
-  }
+  const [child, year] = analyzePeriods(natal, [null, ...pillars('戊申')]);
+  assert.deepEqual(child.facts, []);
+  assert.doesNotMatch(year.facts.join(''), /时支|时干|大运/);
+  const summary = periodSummary({ detail: null, startYear: 2026, endYear: 2026 },
+    { year: 2026, ganZhi: '丙午' }, { name: '立春', ganZhi: '庚寅' }, solarMonthDates(2026), 0);
+  assert.deepEqual(summary.periods[0], { label: '大运', value: '未起运', date: '2026年' });
 });

@@ -67,10 +67,11 @@ function branchLinks(previous, gan, zhi) {
   if (clash.length) lines.push(zhi + '与' + positions(clash, 'zhi') + '相冲');
   if (pair.length) lines.push(zhi + '与' + positions(pair, 'zhi') + '六合');
   if (groups.length) lines.push('三支齐见，涉及' + groups.join('、'));
+  const facts = [...lines];
   if (clash.length && (pair.length || groups.some((g) => g.endsWith('三合')))) {
     lines.push('冲合并见，能否解冲仍要另看');
   }
-  return { lines, clashes: clash.length > 0, pairs: pair.length > 0, samePillar: identical.length > 0 };
+  return { lines, facts };
 }
 
 // Only the natal chart and earlier selections can be evidence for this layer.
@@ -135,14 +136,9 @@ function periodLayer(previous, current, index) {
     headlines.push(gan + '与' + positions(matches, 'gan') + '有合');
     notes.push(matches.length > 1 ? '一干遇多干，不能直接断合化' : '只记五合关系，合化条件另论');
   }
-  const { lines: links, clashes, pairs, samePillar } = branchLinks(previous, gan, zhi);
-  const facts = {
-    god, branchGod: tenGod(day, hidden[0]), newRoot, clashes, pairs, samePillar,
-    matchesOutput: matches.find((p) => ['食神', '伤官'].includes(tenGod(day, p.gan)))?.gan || '',
-    wealthAndPressure: related.length > 0,
-    fromDecade: index === 1 && wealth.includes(god) && related.some((p) => p.label === PERIODS[0]),
-    fromYear: index === 2 && related.some((p) => p.label === PERIODS[1])
-  };
+  const { lines: links, facts } = branchLinks(previous, gan, zhi);
+  if (matches.length) facts.unshift(gan + '与' + positions(matches, 'gan') + '相合');
+  if (sources.length) facts.unshift(positions(sources, 'zhi') + (sources.length > 1 ? '均藏' : '藏') + gan);
   if (headlines.length === 1 && links.length) headlines.push(links.shift());
   if (headlines.length === 1) headlines.push(zhi + '中本气为' + hidden[0] + tenGod(day, hidden[0]));
   return { label, ganZhi: gan + zhi, headline: headlines.join('，'), focus, links, notes, facts };
@@ -151,7 +147,7 @@ function periodLayer(previous, current, index) {
 export function analyzePeriods(pillars, selected) {
   const previous = pillars.map((p, i) => ({ ...p, label: NATAL[i] }));
   return selected.map((period, i) => {
-    if (!period) return { label: PERIODS[i], ganZhi: '童限', headline: '尚未起运，流年直接与原局对照', links: [], notes: [] };
+    if (!period) return { label: PERIODS[i], ganZhi: '童限', headline: '尚未起运，流年直接与原局对照', links: [], notes: [], facts: [] };
     const layer = periodLayer(previous, period, i);
     previous.push({ ...period, label: layer.label });
     return layer;

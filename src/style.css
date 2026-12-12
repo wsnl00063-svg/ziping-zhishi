@@ -61,7 +61,6 @@ h1 {
   font-size: 40px;
 }
 
-.lede { margin: 8px 0 0; max-width: 40rem; color: var(--muted); line-height: 1.6; }
 
 .sheet, .result, .saved {
   background: var(--sheet);
@@ -244,66 +243,32 @@ footer { margin-top: 18px; }
   .result { box-shadow: none; }
 }
 
-.reading, .periods { margin-top: 26px; }
-.reading h2, .periods h2, .period-nav h2 {
-  margin: 0 0 14px;
-  font: 600 21px/1.5 "Songti SC", "Noto Serif CJK SC", serif;
+
+.birth-line, .period-line {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  text-align: center;
 }
-.reading .facts { grid-template-columns: 1fr 1fr; font-size: 15px; line-height: 1.55; }
-.interpretation {
-  background: #f6eddf;
-  border-left: 3px solid var(--cinnabar);
-  padding: 13px 16px;
-}
-.interpretation h3, .period h3 { font-size: 16px; margin: 0; color: var(--cinnabar); }
-.interpretation p, .period p { margin: 5px 0 0; line-height: 1.7; }
-.interpretation p { font-size: 15px; }
-.caution { color: var(--cinnabar); font-size: 14px; }
-.period-nav { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 18px; }
-.period-nav h2 { margin: 0; }
+.birth-line { margin: 4px 0 16px; }
+.periods { background: #f6eddf; padding: 12px 0; margin-bottom: 12px; }
+.period-line { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.birth-line div + div, .period-line div + div { border-left: 1px solid var(--line); }
+.birth-line span, .period-line span, .period-line small { display: block; font-size: 13px; color: var(--muted); }
+.birth-line b, .period-line b { display: block; font: 600 24px/1.6 "Songti SC", "Noto Serif CJK SC", serif; }
+.period-line b { font-size: 21px; color: var(--cinnabar); }
+.range { text-align: center; font-size: 14px; margin: 12px 10px 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.period-nav { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; }
+.period-nav h2 { font: 600 20px/1.5 "Songti SC", "Noto Serif CJK SC", serif; margin: 0; }
 .period-nav button { border-color: var(--line); padding: 7px 12px; font-size: 14px; }
-.period { display: grid; grid-template-columns: 164px minmax(0, 1fr); gap: 14px; padding: 18px 0; border-top: 1px solid var(--line); }
-.period h3 { line-height: 1.7; }
-.period small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
-.period p:first-child { margin-top: 0; }
-.period .focus { color: var(--cinnabar); font-size: 15px; }
-.period .links { font-size: 14px; color: var(--muted); }
 .reference { border-top: 1px solid var(--line); padding: 10px 0; }
+.full-chart[open] summary { margin-bottom: 12px; }
+.relations { margin-top: 14px; }
+.relation { display: grid; grid-template-columns: 100px 1fr; gap: 12px; margin-top: 10px; font-size: 14px; line-height: 1.7; }
 summary { cursor: pointer; color: var(--cinnabar); font-size: 14px; line-height: 1.75; }
-.period summary { font-size: 13px; margin-top: 5px; }
 summary:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 .flow-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; }
 @media (max-width: 620px) {
-  .reading .facts, .flow-cards { grid-template-columns: minmax(0, 1fr); }
-  .period { gap: 5px; }
-  .interpretation { padding: 10px 12px; }
-  .interpretation h3 { line-height: 1.65; }
-  .reading .facts span { display: inline-block; margin-right: 10px; }
+  .flow-cards { grid-template-columns: minmax(0, 1fr); }
+  .birth-line span, .period-line small, .range { font-size: 12px; }
+  .relation { grid-template-columns: 1fr; gap: 3px; }
 }
-
-.birth-line { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 4px 0 15px; text-align: center; }
-.birth-line div + div { border-left: 1px solid var(--line); }
-.birth-line span { display: block; font-size: 13px; color: var(--muted); }
-.birth-line b { display: block; font: 600 24px/1.6 "Songti SC", "Noto Serif CJK SC", serif; }
-.full-chart[open] summary { margin-bottom: 12px; }
-.reading > .note { margin: -6px 0 13px; }
-.period strong { font-size: 16px; line-height: 1.65; }
-.period p, .interpretation p { max-width: 52em; line-height: 1.8; }
-.period details, .reading details { margin-top: 8px; }
-.period details p { font-size: 14px; }
-.period details[open] { border-left: 2px solid var(--line); padding-left: 12px; }
-.periods { margin-bottom: 12px; }
-@media (max-width: 700px) {
-  .period { grid-template-columns: minmax(0, 1fr); }
-  .period small { display: inline; margin-left: 12px; }
-  .period h3 { margin-bottom: 3px; }
-  .period p, .interpretation p { font-size: 15px; }
-  .birth-line span { font-size: 12px; }
-}
-
-.glossary dl { line-height: 1.7; font-size: 15px; max-width: 50em; }
-.glossary dt { margin-top: 12px; font-weight: 600; }
-.glossary dd { margin: 3px 0; color: var(--muted); }
-.glossary h3 { margin: 20px 0 4px; font-size: 16px; }
-.jump { font-size: 14px; margin-bottom: 16px; }
-.periods { scroll-margin-top: 12px; }
