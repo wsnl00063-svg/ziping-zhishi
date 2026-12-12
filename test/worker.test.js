@@ -40,3 +40,19 @@ test('未登录不能读取首页或静态文件，登录后可读取，退出�
   const logout = await request('/logout', { method: 'POST', headers });
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
 });
+
+test('未配置密码时，空密码不能登录，静态文件也不会放行', async () => {
+  const env = {
+    ASSETS: { fetch: async () => assert.fail('未设置密码时不应读取静态文件') }
+  };
+  const login = await worker.fetch(new Request('https://example.org/login', {
+    method: 'POST',
+    body: new URLSearchParams({ password: '', next: '/' })
+  }), env);
+  assert.equal(login.status, 503);
+  assert.equal(login.headers.get('set-cookie'), null);
+
+  const asset = await worker.fetch(new Request('https://example.org/assets/index.js'), env);
+  assert.equal(asset.status, 302);
+  assert.equal(new URL(asset.headers.get('location')).pathname, '/login');
+});
