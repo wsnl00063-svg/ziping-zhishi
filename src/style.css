@@ -234,6 +234,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 footer { margin-top: 18px; }
 
+.logout { margin-top: 12px; }
+
 @media (max-width: 860px) {
   .grid, .facts, .extra { grid-template-columns: 1fr 1fr; }
   .span-2, .span-3 { grid-column: span 2; }

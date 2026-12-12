@@ -12,7 +12,9 @@ npm test
 npm run dev
 ```
 
-浏览器打开 `http://127.0.0.1:8080`。
+浏览器打开 `http://127.0.0.1:8080`。本地开发没有登录页。
+
+线上地址是 `https://z.yulanbot.fun`。入口密码存在 Cloudflare Worker 的 `SITE_PASSWORD` 里，不写进仓库。同一个地址连续输错 10 次后，要等 15 分钟才能再试。
 
 ## 排盘约定
 
