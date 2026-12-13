@@ -57,6 +57,8 @@ test('导出排盘纯文本包含四柱、真太阳时校正、岁运与干支�
   assert.match(text, /流月：庚子（大雪起/);
   assert.match(text, /流日：庚申（2026-12-12，农历冬月初四）/);
   assert.match(text, /流时：戊子（晚子 23:00–23:59）/);
+  assert.match(text, /【《子平真诠》取格核对】/);
+  assert.match(text, /参考篇目：/);
   assert.match(text, /【干支关系】/);
   assert.match(text, /流日 · 庚申：/);
   assert.match(text, /流时 · 戊子：/);

@@ -83,6 +83,20 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
   if (hour) {
     lines.push(`流时：${hour.ganZhi}（${hour.name} ${hour.range}）`);
   }
+  if (chart.reading) {
+    const r = chart.reading;
+    const chapters = (r.chapters || []).map((c) => `《${c}》`).join('、');
+    lines.push(
+      '',
+      '【《子平真诠》取格核对】',
+      `格局：${r.pattern}｜取用：${r.usage}｜初核：${r.status}${r.usefulText ? `｜用神：${r.usefulText}` : ''}`,
+      `月令藏干：${r.monthText}`,
+      `月令透出：${r.evidence.reveals}`,
+      `日主根气：${r.evidence.rootText}`,
+      `核对要点：${r.reasons.join('；')}`
+    );
+    if (chapters) lines.push(`参考篇目：${chapters}`);
+  }
   lines.push(
     '',
     '【干支关系】'

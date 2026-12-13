@@ -232,3 +232,58 @@ test('未起运和出生时辰不详不额外添加干支', () => {
     { year: 2026, ganZhi: '丙午' }, { name: '立春', ganZhi: '庚寅' }, solarMonthDates(2026), 0);
   assert.deepEqual(summary.periods[0], { label: '大运', value: '未起运', date: '2026年' });
 });
+
+test('《论用神成败救应》正官格遇伤透印、杂杀合杀与提纲遇冲查会合', () => {
+  // 官逢伤而透印
+  const withSeal = judgeChart(pillars('丁巳 辛酉 甲子 壬申'));
+  assert.equal(withSeal.pattern, '正官格');
+  assert.equal(withSeal.status, '未纯');
+  assert.match(withSeal.reasons.join(''), /官逢伤而透印/);
+  assert.ok(withSeal.chapters.includes('论正官'));
+  assert.ok(withSeal.luckGuide.length >= 2);
+
+  // 官杀混杂，乙合庚杀（合杀留官）
+  const combineKill = judgeChart(pillars('庚午 辛酉 甲子 乙亥'));
+  assert.equal(combineKill.pattern, '正官格');
+  assert.equal(combineKill.status, '未纯');
+  assert.match(combineKill.reasons.join(''), /合杀留官/);
+
+  // 提纲遇冲（卯酉冲），另见辰支（酉辰六合）
+  const clashWithPair = judgeChart(pillars('乙卯 辛酉 甲辰 己巳'));
+  assert.equal(clashWithPair.status, '有破');
+  assert.match(clashWithPair.reasons.join(''), /提纲遇冲另见酉辰六合/);
+});
+
+test('《论用神成败救应》印格劫护与泄秀、食神制杀、杀用印化与阳刃重印', () => {
+  // 印格见有根之财（戊土坐辰），另透乙劫财护印（甲日子月本气癸为正印）
+  const sealProtected = judgeChart(pillars('戊辰 壬子 甲寅 乙亥'));
+  assert.equal(sealProtected.pattern, '正印格');
+  assert.equal(sealProtected.status, '未纯');
+  assert.match(sealProtected.reasons.join(''), /印逢财而透劫财/);
+
+  // 印格未见官杀而见食伤，保留待核泄秀
+  const sealDrain = judgeChart(pillars('丙寅 癸子 甲寅 乙亥'));
+  assert.equal(sealDrain.pattern, '正印格');
+  assert.equal(sealDrain.status, '待核');
+  assert.match(sealDrain.reasons.join(''), /印用食伤泄秀/);
+
+  // 食神带杀而无财（己日酉月独藏辛食神，透辛见乙杀无财无枭且月令未会局）
+  const foodMonthKill = judgeChart(pillars('乙巳 辛酉 己亥 辛未'));
+  assert.equal(foodMonthKill.pattern, '食神格');
+  assert.equal(foodMonthKill.status, '成格');
+  assert.match(foodMonthKill.reasons.join(''), /食神制杀/);
+  assert.ok(foodMonthKill.chapters.includes('论食神'));
+
+  // 七杀格无食神，以有根印星化杀（乙日酉月独藏辛杀，癸印坐亥有根且无财无食）
+  const killWithSeal = judgeChart(pillars('癸亥 辛酉 乙亥 癸未'));
+  assert.equal(killWithSeal.pattern, '七杀格');
+  assert.equal(killWithSeal.status, '成格');
+  assert.match(killWithSeal.reasons.join(''), /杀用印化，印有根/);
+
+  // 阳刃透官杀带伤官，另见印星提示护官杀
+  const bladeWithSeal = judgeChart(pillars('庚午 乙卯 甲子 丁亥'));
+  assert.equal(bladeWithSeal.pattern, '阳刃格');
+  assert.equal(bladeWithSeal.status, '未纯');
+  const bladeRescued = judgeChart(pillars('庚午 癸卯 甲子 丁卯'));
+  assert.match(bladeRescued.reasons.join(''), /重印能否制伤护官杀/);
+});

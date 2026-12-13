@@ -670,6 +670,7 @@ function renderResult() {
       index === selection.hour,
       () => { selection = { ...selection, hour: index }; renderResult(); }
     ))),
+    zhenquanSection(chart, layers),
     h('details', { class: 'reference relations', 'data-section': 'relations' }, [
       h('summary', {}, '查看干支关系'),
       chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下不计时柱。'),
@@ -699,6 +700,58 @@ function renderResult() {
       - (list.clientWidth - active.offsetWidth) / 2;
   });
   renderSaved();
+}
+
+function zhenquanStatusClass(status) {
+  if (status === '成格') return 'is-ok';
+  if (status === '有破') return 'is-break';
+  if (status === '未纯') return 'is-mixed';
+  return 'is-pending';
+}
+
+function zhenquanSection(chart, layers) {
+  const reading = chart.reading;
+  const periodLayers = layers.slice(0, 3);
+  return h('details', { class: 'reference zhenquan-box', 'data-section': 'zhenquan' }, [
+    h('summary', {}, '查看《子平真诠》格局与行运核对'),
+    chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下格局取用与岁运核对均不计时柱。'),
+    h('div', { class: 'zq-head' }, [
+      h('div', { class: 'zq-title-group' }, [
+        h('strong', { class: 'zq-pattern' }, reading.pattern),
+        h('span', { class: `zq-status ${zhenquanStatusClass(reading.status)}` }, reading.status),
+        h('span', { class: 'zq-meta' }, `${reading.usage}${reading.usefulText ? ` · ${reading.usefulText}` : ''}`)
+      ]),
+      h('div', { class: 'zq-chapters' }, (reading.chapters || []).map((name) => h('span', { class: 'zq-chapter' }, `《${name}》`)))
+    ]),
+    h('div', { class: 'facts zq-facts' }, [
+      fact('月令藏干', reading.monthText),
+      fact('月令透出', reading.evidence.reveals),
+      fact('日主根气', reading.evidence.rootText),
+      fact('天干十神', reading.evidence.stemText)
+    ]),
+    h('div', { class: 'zq-section' }, [
+      h('h3', {}, '成败与救应核对要点'),
+      h('ul', { class: 'zq-list' }, reading.reasons.map((line) => h('li', {}, line)))
+    ]),
+    reading.luckGuide?.length ? h('div', { class: 'zq-section' }, [
+      h('h3', {}, '本格取运法度（原著核对维度）'),
+      h('ul', { class: 'zq-list' }, reading.luckGuide.map((line) => h('li', {}, line)))
+    ]) : null,
+    h('div', { class: 'zq-section' }, [
+      h('h3', {}, '所选岁运逐层核对（大运 → 流年 → 流月）'),
+      h('div', { class: 'zq-layers' }, periodLayers.map((layer) => h('div', { class: 'zq-layer' }, [
+        h('div', { class: 'zq-layer-head' }, [
+          h('strong', {}, `${layer.label} · ${layer.ganZhi}`),
+          h('span', {}, layer.headline)
+        ]),
+        layer.focus ? h('p', { class: 'zq-focus' }, layer.focus) : null,
+        (layer.links?.length || layer.notes?.length)
+          ? h('ul', { class: 'zq-sublist' }, [...(layer.links || []), ...(layer.notes || [])].map((line) => h('li', {}, line)))
+          : null
+      ])))
+    ]),
+    h('p', { class: 'note zq-disclaimer' }, '以上仅按《子平真诠》部分篇章列示盘中干支证据，力量轻重与取舍仍须人工辨别，不作现实吉凶断语。')
+  ]);
 }
 
 function lateZiCompareView(currentChart, altChart) {

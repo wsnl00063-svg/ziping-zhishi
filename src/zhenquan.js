@@ -4,10 +4,131 @@ const YANG_REN = { 甲: '卯', 丙: '午', 戊: '午', 庚: '酉', 壬: '子' };
 // The yang stem of the stored element can be visible without a literal hidden-stem match.
 // 《论财》 gives 甲透未库. Keep this reading distinct from exact exposure.
 const STORE = { 辰: '壬', 戌: '丙', 丑: '庚', 未: '甲' };
+const PAIR = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
+const SAN_HE = ['申子辰', '亥卯未', '寅午戌', '巳酉丑'];
 const QI_ROLE = ['本气', '中气', '余气'];
 const LU_PICK = ['正官', '七杀', '正财', '偏财', '食神'];
 const WEALTH = ['正财', '偏财'];
 const RESOURCE = ['正印', '偏印'];
+
+const PATTERN_META = {
+  正官格: {
+    chapters: ['论正官', '论用神成败救应', '论正官取运'],
+    luckGuide: [
+      '顺用之格，行运须结合原局配财、配印及日主强弱辨别。',
+      '官逢财印者，须核运干支是否护官助相神，并留意伤官见官与官杀混杂。',
+      '若原局身轻官重，则须看印比之运能否助身任官；身旺官轻则看财官之运。'
+    ]
+  },
+  正财格: {
+    chapters: ['论财', '论用神成败救应', '论财取运'],
+    luckGuide: [
+      '顺用之格，须先辨原局属财旺生官、财用食生、财用伤官，抑或财格佩印。',
+      '财轻比重者须查食伤生财或官星制劫；财旺身轻者须查比劫、印绶助身。',
+      '运见七杀须核财是否生杀、局中有无合杀或食神制杀之条件。'
+    ]
+  },
+  偏财格: {
+    chapters: ['论财', '论用神成败救应', '论财取运'],
+    luckGuide: [
+      '顺用之格，取运法度与正财同，先辨原局配官、配食伤或佩印。',
+      '财旺身轻须看比劫、印运；财轻比重须看食伤或官星之运。',
+      '行运遇七杀透出，须核财能生杀与局中制化条件。'
+    ]
+  },
+  正印格: {
+    chapters: ['论印绶', '论用神成败救应', '论印绶取运'],
+    luckGuide: [
+      '顺用之格，须先分原局为印格用官、印格用食伤、印轻逢煞，或印重身强。',
+      '行运遇财星有根须核是否贪财坏印，以及局中劫财、合财能否护印。',
+      '印格用官者看官印相生是否受伤官或财破；用食伤者须辨身印旺衰。'
+    ]
+  },
+  偏印格: {
+    chapters: ['论印绶', '论用神成败救应', '论印绶取运'],
+    luckGuide: [
+      '顺用之格，先辨原局官杀、食伤与财星配置，偏印兼须留意夺食之患。',
+      '行运遇财星须核是否坏印，亦须结合身印轻重判断财星去病与坏印之别。',
+      '遇官杀须看印能否化杀生身，遇食神须辨是否构成枭神夺食。'
+    ]
+  },
+  食神格: {
+    chapters: ['论食神', '论用神成败救应', '论食神取运'],
+    luckGuide: [
+      '顺用之格，须先辨原局为食神生财、食神制杀，或弃食就煞透印。',
+      '食神生财者，行运须留意偏印（枭神）夺食，以及财星能否护食。',
+      '食神制杀者，须核行运遇财是否党杀破制，遇印是否夺食护杀。'
+    ]
+  },
+  伤官格: {
+    chapters: ['论伤官', '论用神成败救应', '论伤官取运'],
+    luckGuide: [
+      '逆用之格，须先分原局属伤官生财、伤官佩印，抑或伤官驾杀。',
+      '伤官佩印者，最重印星有根与不被财坏；伤官生财者，须辨身强身弱及官杀透出。',
+      '伤官驾杀者，须核行运遇财是否转生七杀。'
+    ]
+  },
+  七杀格: {
+    chapters: ['论偏官', '论用神成败救应', '论偏官取运'],
+    luckGuide: [
+      '逆用之格，须先辨原局以食神制杀，抑或以印化杀（煞印相生）。',
+      '食神制杀者，行运忌财党杀与枭夺食，重在制杀不过亦不及。',
+      '杀用印化者，重在印星有根不受财破；见合杀之干时须辨合绊与留清。'
+    ]
+  },
+  阳刃格: {
+    chapters: ['论阳刃', '论用神成败救应', '论阳刃取运'],
+    luckGuide: [
+      '逆用之格，以官杀制刃为要，并须审视财印配合与伤官见官之患。',
+      '阳刃用官者，行运须核财印能否护官，忌伤官破官或刃重无制。',
+      '阳刃用杀者，须辨杀刃轻重平衡，不可单凭一字断成败。'
+    ]
+  },
+  建禄格: {
+    chapters: ['论建禄月劫', '论用神成败救应', '论建禄月劫取运'],
+    luckGuide: [
+      '月令建禄不能自为用神，须依外透所取之官、财、杀、食分别论运。',
+      '建禄用官者，看财印护官、忌伤官混杀；用财者看食伤生财、忌比劫无制。',
+      '若兼透多神，行运须先辨原局主取何神，再核岁运助抑。'
+    ]
+  },
+  月劫格: {
+    chapters: ['论建禄月劫', '论用神成败救应', '论建禄月劫取运'],
+    luckGuide: [
+      '月令劫财不能自为用神，须视外透官、财、杀、食所成之配合论运。',
+      '用官遇伤须核伤是否被合或得印制；用财带杀须核杀是否被合或食制。',
+      '须辨比劫轻重，再核行运生扶或制化之向。'
+    ]
+  },
+  月令会支: {
+    chapters: ['论用神变化', '论杂气如何取用', '论刑冲会合解法'],
+    luckGuide: [
+      '月令参与完整三合会支，须先并核天干透出与会局成化之轻重，再定取运方向。',
+      '行运须特别留意冲破三合或透出会局五行之干支。'
+    ]
+  },
+  杂气兼透: {
+    chapters: ['论杂气如何取用', '论用神变化'],
+    luckGuide: [
+      '辰戌丑未兼透多干，须先辨诸干彼此生克与主次，不按固定十神次序定局。',
+      '行运应逐层核对各透干在岁运中的透清、得根与合冲变化。'
+    ]
+  },
+  杂气月: {
+    chapters: ['论杂气如何取用', '论支中喜忌逢运透清'],
+    luckGuide: [
+      '杂气月原局未透出可用之干，须留意大运、流年透清月令所藏之气（《论支中喜忌逢运透清》）。',
+      '同时须查岁运是否冲开库支或补齐三合会支。'
+    ]
+  },
+  多干并透: {
+    chapters: ['论用神变化', '论行运'],
+    luckGuide: [
+      '月令多干并透，须先比较位置紧贴、地支会合与相互生克，确定主格后再论取运。',
+      '岁运中逢其中一干再透或被合制时，须重点核对格局倾向变化。'
+    ]
+  }
+};
 
 function rooted(gan, branches) {
   return branches.some((zhi) => roots(gan, zhi).length > 0);
@@ -26,6 +147,25 @@ function apart(left, right) {
 
 function monthClashed(monthZhi, branches) {
   return branches.some((zhi) => zhi !== monthZhi && CLASH[monthZhi] === zhi);
+}
+
+function monthClashRescues(monthZhi, branches) {
+  const clashZhi = CLASH[monthZhi];
+  const clues = [];
+  if (branches.includes(PAIR[monthZhi])) {
+    clues.push(`${monthZhi}${PAIR[monthZhi]}六合`);
+  }
+  if (branches.includes(PAIR[clashZhi])) {
+    clues.push(`${clashZhi}${PAIR[clashZhi]}六合`);
+  }
+  const sanHe = SAN_HE.find((g) => (g.includes(monthZhi) || g.includes(clashZhi)) && [...g].every((b) => branches.includes(b)));
+  if (sanHe) clues.push(`${sanHe}三合`);
+  return clues;
+}
+
+function combinedWith(stems, targets) {
+  const targetGans = new Set(targets.map((s) => s.gan));
+  return stems.filter((s) => !targetGans.has(s.gan) && targetGans.has(HE[s.gan]));
 }
 
 function heNote(gan, pillars) {
@@ -92,7 +232,12 @@ function assessWealth(stems, branches, monthZhi) {
   if (resource.length) reasons.push('印星透出，须看财印的位置与生克是否相碍');
   if (peers.length && !hurt.length && !food.length) reasons.push('比劫透出，是否构成夺财还要比较财与比劫的强弱');
   if (!reasons.length) reasons.push('天干所见不足以认定财格的具体用法');
-  if (monthClashed(monthZhi, branches)) reasons.push('月支遇冲，需查有无会合解冲');
+  if (monthClashed(monthZhi, branches)) {
+    const rescues = monthClashRescues(monthZhi, branches);
+    reasons.push(rescues.length
+      ? `月支遇冲，另见${rescues.join('、')}，能否会合解冲仍需另核`
+      : '月支遇冲，需查有无会合解冲');
+  }
   return { usage: '顺用', status: '待核', reasons };
 }
 
@@ -103,7 +248,11 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
   const breaks = [];
   const saves = [];
   let missing = '未见相神';
-  if (monthClashed(monthZhi, branches)) breaks.push('提纲被冲');
+  if (monthClashed(monthZhi, branches)) {
+    breaks.push('提纲被冲');
+    const rescues = monthClashRescues(monthZhi, branches);
+    if (rescues.length) notes.push(`提纲遇冲另见${rescues.join('、')}，能否会合解冲仍须另核`);
+  }
 
   const wealth = ofGods(stems, WEALTH);
   const resource = ofGods(stems, RESOURCE);
@@ -115,8 +264,22 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
   const robbery = ofGods(stems, ['劫财']);
 
   if (kind === '正官') {
-    if (hurt.length) breaks.push('伤官见官');
-    if (kill.length) breaks.push('官杀混杂');
+    if (hurt.length) {
+      breaks.push('伤官见官');
+      const hurtCombine = combinedWith(stems, hurt);
+      if (resource.length) {
+        saves.push('官逢伤而透印，须核印能否制伤护官');
+      } else if (hurtCombine.length) {
+        saves.push(`伤官遇${hurtCombine.map((s) => s.gan + s.god).join('、')}相合，须核能否合伤存官`);
+      }
+    }
+    if (kill.length) {
+      breaks.push('官杀混杂');
+      const killCombine = combinedWith(stems, kill);
+      if (killCombine.length) {
+        saves.push(`官杀混杂另见${killCombine.map((s) => s.gan + s.god).join('、')}合杀，须核能否合杀留官`);
+      }
+    }
     if (!hurt.length && !kill.length && (wealth.length || resource.length)) {
       if (wealth.length && resource.length && !apart(wealth, resource)) {
         saves.push('官逢财印');
@@ -127,41 +290,82 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
     } else if (!hurt.length && !kill.length) missing = '官星未见财印';
   } else if (kind === '正印' || kind === '偏印') {
     const wealthRooted = wealth.some((stem) => rooted(stem.gan, branches));
+    const wealthCombine = wealth.length ? combinedWith(stems, wealth) : [];
     const hasKillOrOfficer = officer.length || kill.length;
     const officerText = kill.length && !officer.length ? '印轻逢煞' : '官印相生';
-    if (wealth.length && wealthRooted && !robbery.length) breaks.push('贪财坏印');
-    else if (wealth.length && !wealthRooted && hasKillOrOfficer) {
+    if (wealth.length && wealthRooted && !robbery.length) {
+      breaks.push('贪财坏印');
+      if (wealthCombine.length) {
+        saves.push(`另见${wealthCombine.map((s) => s.gan + s.god).join('、')}与财相合，须核能否合财存印`);
+      }
+    } else if (wealth.length && wealthRooted && robbery.length) {
+      saves.push('印逢财而透劫财，须核劫财能否护印');
+      breaks.push('财星透出有根');
+    } else if (wealth.length && !wealthRooted && hasKillOrOfficer) {
       saves.push(officerText);
       breaks.push('财星透出而根轻');
     } else if (hasKillOrOfficer) saves.push(officerText);
     else if (wealth.length) breaks.push('财星透出');
-    else missing = '印绶未见官杀';
+    else if (food.length || hurt.length) {
+      notes.push('印绶见食伤，须核日主与印星是否旺相，方能论印用食伤泄秀');
+      return { usage, status: '待核', reasons: notes.concat(breaks) };
+    } else missing = '印绶未见官杀';
   } else if (kind === '食神') {
     if (owl.length && wealth.length) {
       saves.push('财星制枭护食');
       breaks.push('枭神夺食');
+    } else if (kill.length && !wealth.length && !owl.length) {
+      saves.push('食神制杀（食神带杀而无财）');
+    } else if (kill.length && wealth.length) {
+      saves.push('食神生财');
+      breaks.push('兼见七杀，财可党杀');
     } else if (wealth.length) saves.push('食神生财');
-    else if (owl.length) breaks.push('枭神夺食');
+    else if (owl.length && kill.length && resource.length) {
+      saves.push('弃食就煞而透印');
+      breaks.push('枭神夺食');
+    } else if (owl.length) breaks.push('枭神夺食');
     else if (kill.length && resource.length) saves.push('弃食就煞而透印');
-    else missing = '食神未见财，也未见弃食就煞';
+    else missing = '食神未见财，也未见食神制杀或弃食就煞';
   } else if (kind === '伤官') {
     const resourceRooted = resource.some((stem) => rooted(stem.gan, branches));
+    const killCombine = kill.length ? combinedWith(stems, kill) : [];
     if (officer.length && !resource.length) breaks.push('伤官见官');
     else if (officer.length && resource.length) saves.push('伤官见官，以印制伤');
     else if (resourceRooted) saves.push('伤官佩印，印有根');
     else if (resource.length) {
       saves.push('伤官佩印');
       breaks.push('印无根');
+    } else if (wealth.length && kill.length) {
+      saves.push('伤官生财');
+      if (killCombine.length) {
+        notes.push(`透杀另见${killCombine.map((s) => s.gan + s.god).join('、')}合杀，须核能否合杀留财`);
+      }
+      breaks.push('兼见七杀，财可生杀');
     } else if (wealth.length) saves.push('伤官生财');
     else if (kill.length) saves.push('伤官带煞而无财');
     else missing = '伤官未见印或财';
   } else if (kind === '七杀') {
+    const resourceRooted = resource.some((stem) => rooted(stem.gan, branches));
+    const killCombine = kill.length ? combinedWith(stems, kill) : [];
     if (food.length && !wealth.length && !resource.length) saves.push('食神制杀');
-    else if (food.length) {
+    else if (food.length && resource.length && wealth.length) {
       saves.push('食神制杀');
       breaks.push('制杀又见财印资扶');
+      notes.push('杀逢食制而财印并见，须核能否去印存食，抑或财反党杀');
+    } else if (food.length) {
+      saves.push('食神制杀');
+      breaks.push('制杀又见财印资扶');
+    } else if (resource.length && !wealth.length) {
+      saves.push(resourceRooted ? '杀用印化，印有根' : '杀用印化');
+      if (!resourceRooted) breaks.push('印星无根，须核化杀之力');
+    } else if (resource.length && wealth.length) {
+      saves.push('杀用印化');
+      breaks.push('财星透出，须核是否坏印资杀');
     } else if (wealth.length) breaks.push('财星资杀');
-    else missing = '七杀未见食神制伏';
+    else missing = '七杀未见食神制伏或印绶化杀';
+    if (killCombine.length) {
+      notes.push(`另见${killCombine.map((s) => s.gan + s.god).join('、')}与杀相合，合杀留清须另核`);
+    }
   }
 
   return { usage, ...settle({ notes, breaks, saves, missing, unseen: !usefulSeen, soft: false, monthZhi }) };
@@ -181,11 +385,21 @@ export function judgeChart(pillars) {
   const monthText = qi.map((item) => `${item.role}${item.gan}${item.god}`).join('、');
 
   function finish(pattern, usage, usefulGod, usefulState, verdict) {
+    const meta = PATTERN_META[pattern] || { chapters: ['论用神', '论行运'], luckGuide: [] };
     return {
-      school: '子平真诠', pattern, usage, usefulGod,
+      school: '子平真诠',
+      pattern,
+      usage,
+      usefulGod,
       usefulText: usefulGod ? usefulGod + '，' + usefulState : usefulState,
-      monthText, evidence, status: verdict.status, reasons: verdict.reasons,
-      wealth: WEALTH.includes(usefulGod), mixedMonth: Boolean(STORE[monthZhi])
+      monthText,
+      evidence,
+      status: verdict.status,
+      reasons: verdict.reasons,
+      chapters: meta.chapters,
+      luckGuide: meta.luckGuide,
+      wealth: WEALTH.includes(usefulGod),
+      mixedMonth: Boolean(STORE[monthZhi])
     };
   }
 
@@ -233,17 +447,25 @@ export function judgeChart(pillars) {
     const hurt = ofGods(stems, ['伤官']);
     const breaks = [];
     const saves = [];
+    const notes = ['月令阳刃，本身逆用'];
     let missing = '阳刃已见官杀，财印未露';
     const hasControl = officer.length || kill.length;
     const hasReveal = wealth.length || resource.length;
-    if (monthClashed(monthZhi, branches)) breaks.push('提纲被冲');
+    if (monthClashed(monthZhi, branches)) {
+      breaks.push('提纲被冲');
+      const rescues = monthClashRescues(monthZhi, branches);
+      if (rescues.length) notes.push(`提纲遇冲另见${rescues.join('、')}，能否会合解冲仍须另核`);
+    }
     if (!hasControl) breaks.push('阳刃不见官杀');
     else if (hurt.length) {
       saves.push(hasReveal ? '阳刃透官杀而露财印' : '阳刃已透官杀');
       breaks.push('阳刃又见伤官');
+      if (resource.length) {
+        notes.push('阳刃用官杀带伤官而见印星，须核重印能否制伤护官杀');
+      }
     } else if (hasReveal) saves.push('阳刃透官杀而露财印');
     const verdict = settle({
-      notes: ['月令阳刃，本身逆用'],
+      notes,
       breaks,
       saves,
       missing,
