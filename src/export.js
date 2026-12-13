@@ -1,3 +1,4 @@
+import { chapterUrl, compareClassic } from './classics.js';
 import { readingRows } from './structure.js';
 import { evaluateLuckMatch } from './subpattern.js';
 import { evaluateSpecialLuck } from './zhenquan-advanced.js';
@@ -43,11 +44,15 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
   const lines = [];
   if (chart.isClassic) {
     const ex = chart.classic;
+    const comparison = compareClassic(ex, chart.reading);
     lines.push(
       '【《子平真诠》原著命例研学】',
       `出处：《${ex.chapter}》 · ${ex.title}（${chart.gender}）`,
-      `原著摘录：${ex.quote}`,
-      `核对看点：${ex.focus}`,
+      '书中大意　' + ex.focus,
+      '程序判断　' + comparison.actual,
+      comparison.state + '　' + comparison.detail,
+      '原文短引　“' + ex.quote + '”',
+      '原文出处　' + chapterUrl(ex),
       `日主：${chart.dayMaster}${chart.dayMasterElement}｜大运：${chart.yun.forward ? '顺行' : '逆行'}（古例无公历生辰，专核原局与大运取运）`,
       '',
       `四柱：${fourPillars}`,

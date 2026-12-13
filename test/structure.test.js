@@ -112,3 +112,67 @@ test('《论刑冲会合解法》卯日冲酉月、子时刑卯，未知时辰�
   assert.equal(luck.change.conflictType, 'direct');
   assert.doesNotMatch(luck.focus, /时支/);
 });
+
+test('日主无根而克泄集中，不能见一个印就忽略其余三支', () => {
+  const r = read('己未 丙子 庚子 丙子');
+  assert.equal(r.strength.verdict, '偏弱');
+  assert.equal(r.strength.factors.deepRoots, 0);
+  assert.equal(r.strength.factors.support, true);
+  assert.equal(r.specialPattern, null);
+  assert.equal(read('己未 丙子 庚子').strength.verdict, '强弱未定');
+});
+
+test('只藏一处弱根、天干有同类与地支有强根分开', () => {
+  const r = read('壬辰 戊午 壬寅 乙巳');
+  assert.equal(r.strength.verdict, '偏弱');
+  assert.equal(r.strength.factors.stableRoots, 1);
+  assert.match(r.strength.reason, /弱根/);
+  assert.notEqual(read('壬辰 戊午 壬申 乙巳').strength.verdict, '偏弱');
+  assert.equal(read('壬寅 乙巳 壬午 乙巳').specialPattern, null);
+  assert.equal(read('壬寅 乙巳 壬午 乙巳').subPattern.id, 'cai_hurt');
+});
+
+test('印重身强用财和财有根、劫护印分开判断', () => {
+  for (const text of ['辛酉 丙申 壬申 辛亥', '庚子 丙申 壬子 辛亥']) {
+    const r = read(text);
+    assert.equal(r.subPattern.id, 'yin_use_cai');
+    assert.equal(r.status, '待核');
+    assert.match(r.phaseGod.summary, /制印之财/);
+    assert.doesNotMatch(r.reasons.join('') + r.godShifts.jiBreaks.join(''), /贪财坏印|印用财破/);
+    const [period] = analyzeLuckDetailed(pillars(text), r, analyzePeriods(pillars(text), pillars('丙午')), pillars('丙午'));
+    assert.match(period.luckMatches.join(''), /印重用财/);
+    assert.doesNotMatch(period.luckMatches.join(''), /贪财坏印/);
+  }
+  assert.equal(read('辛巳 丙申 壬申 辛亥').subPattern.id, 'yin_cai');
+  assert.notEqual(read('辛酉 丙申 壬申').subPattern.id, 'yin_use_cai');
+});
+
+test('正官遇两印，合去一处仍有印护官，缺同样条件时不能照搬', () => {
+  const r = read('丁丑 壬寅 己巳 丙寅');
+  assert.equal(r.pattern, '正官格');
+  assert.match(r.path, /丁与壬相合.*丙印护官/);
+  assert.notEqual(read('丁丑 庚寅 己巳 丙寅').pattern, '正官格');
+  assert.notEqual(read('丁丑 壬寅 己巳').contextBranch?.id, 'guan_yin');
+  assert.equal(read('己卯 辛未 壬寅 辛亥').subPattern.id, 'guan_shang_yin');
+  assert.notEqual(read('己卯 辛未 壬寅 辛丑').contextBranch?.id, 'guan_shang_yin');
+});
+
+test('特殊配合须满足季节、先后和地支条件', () => {
+  assert.equal(read('丙午 癸巳 甲子 丙寅').subPattern.id, 'shi_summer');
+  assert.notEqual(read('丙午 癸巳 甲寅 丙寅').subPattern.id, 'shi_summer');
+  const r = read('壬辰 甲辰 丙戌 戊戌');
+  assert.equal(r.subPattern.id, 'sha_food_seal');
+  assert.doesNotMatch(r.godShifts.jiBreaks.join(''), /印能破格/);
+  assert.notEqual(read('壬辰 甲辰 丙申 戊戌').subPattern.id, 'sha_food_seal');
+  assert.notEqual(read('壬辰 戊辰 丙戌 甲戌').subPattern.id, 'sha_food_seal');
+  assert.equal(read('癸卯 丁巳 庚寅 庚辰').subPattern.id, 'sha_quguan');
+  assert.notEqual(read('癸卯 丁巳 庚寅 戊辰').subPattern.id, 'sha_quguan');
+});
+
+test('库外原例只验证明确的关系，不用书中评语参与计算', () => {
+  const xue = read('甲申 壬申 乙巳 戊寅'); // 《论正官》薛相公
+  assert.equal(xue.subPattern.id, 'guan_caiyin');
+  assert.match(xue.reasons.join(''), /财印相隔/);
+  const zeng = read('乙未 甲申 丙申 庚寅'); // 《论财》曾参政
+  assert.equal(zeng.subPattern.id, 'cai_peiyin');
+});

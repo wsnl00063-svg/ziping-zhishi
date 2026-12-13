@@ -501,8 +501,20 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: var(--ink);
 }
 
-.classic-note {
-  margin: 0;
+.classic-compare {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 10px 0 6px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.classic-state, .classic-source a {
+  color: var(--cinnabar);
+}
+
+.classic-source {
   font-size: 13px;
   line-height: 1.65;
   color: var(--muted);

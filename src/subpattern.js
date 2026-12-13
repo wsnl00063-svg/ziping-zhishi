@@ -31,6 +31,7 @@ function combined(stems, targetGod) {
 
 // 一、识别八大正格的精确成局分支（供原局细核与动态《取运》交叉匹配）
 export function detectSubPattern(reading) {
+  if (reading.contextBranch) return reading.contextBranch;
   const { pattern, usefulGod: god, evidence } = reading;
   const stems = evidence.stems || [];
   if (!god) return null;
@@ -98,7 +99,14 @@ export function detectSubPattern(reading) {
     if (hasKill) return { id: 'cai_sha', label: '财格带杀', chapter };
     if (hasOfficer && !hasHurt) return { id: 'cai_guan', label: '财旺生官', chapter };
     if (hasFood && !hasOfficer) return { id: 'cai_shisheng', label: '财用食生', chapter };
-    if (hasHurt && hasPeer) return { id: 'cai_shangguan', label: '财用伤官', chapter };
+    if (hasHurt) {
+      const oneHurt = stems.filter(s => s.god === '伤官').length === 1;
+      if (oneHurt && hasPeer && !hasOfficer && !hasSeal && reading.strength.verdict === '偏强' &&
+          reading.strength.factors.deepRoots && !reading.conflict) {
+        return { id: 'cai_shangguan', label: '财用伤官（财轻待核）', chapter };
+      }
+      return { id: 'cai_hurt', label: '财格见伤官', chapter };
+    }
     if (hasSeal) return { id: 'cai_peiyin', label: '财格佩印', chapter };
     return { id: 'cai_plain', label: '财格待核', chapter };
   }
@@ -265,6 +273,25 @@ const LUCK_RULES = {
     正官: '印用杀兼带伤食，逢正官易混杀又犯伤官，须重点核对',
     印星: '印用杀兼带伤食，运喜身旺印绶之乡',
     比肩: '印用杀兼带伤食，运喜身旺帮身'
+  },
+  yin_use_cai: {
+    财星: '印重用财，先看财星能否得根，再看是否受合',
+    食神: '食神能生财，可再看财能否制印',
+    伤官: '伤官能生财，可再看财能否制印',
+    印星: '原局印已重，再见印要看财星能否制衡',
+    劫财: '原局需要财星制印，劫财可能削弱财星'
+  },
+  shi_summer: {
+    印星: '夏木见水可润木，水多时还要看食神是否受制',
+    食神: '火势又增，要看原局的水能否润木'
+  },
+  sha_quguan: {
+    正官: '正官又来，需重新核对官杀并见',
+    印星: '印能制伤，原有伤官能否制官要重新核对'
+  },
+  sha_food_seal: {
+    食神: '食神已重，再见食神要看印能否制住',
+    财星: '财星既能生杀，也可能损印，两面都要看'
   },
   yin_cai: {
     劫财: '印绶遇财，运喜劫地制财护印',

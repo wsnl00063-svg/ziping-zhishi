@@ -313,6 +313,9 @@ export function analyzeQuality(pillars, reading) {
 
 function detectPhaseGodNames(reading) {
   const kind = reading.usefulGod || reading.pattern.replace('格', '');
+  if (reading.subPattern?.id === 'yin_use_cai') return WEALTH;
+  if (reading.subPattern?.id === 'sha_quguan') return ['伤官'];
+  if (reading.subPattern?.id === 'shi_summer') return RESOURCE;
   if (reading.pattern === '阳刃格') return OFFICER;
   if (kind === '正官') return [...WEALTH, ...RESOURCE];
   if (WEALTH.includes(kind)) return ['正官', '食神', ...RESOURCE];
@@ -350,7 +353,7 @@ export function analyzeGodShift(pillars, reading) {
     || (element(dayGan) === '木' && '寅卯辰'.includes(monthZhi) && has(OUTPUT) && has(['正官']))) {
     jiBreaks.push('《论四吉神能破格》：正官虽属吉神，于伤官见官、春木火旺或印用食伤之局反易破格（官能破格）');
   }
-  if (kind === '七杀' && has(['食神']) && has(RESOURCE)) {
+  if (kind === '七杀' && has(['食神']) && has(RESOURCE) && reading.subPattern?.id !== 'sha_food_seal') {
     jiBreaks.push('《论四吉神能破格》：杀逢食制而透印，印星虽吉却易克食护杀（印能破格）');
   }
   if ((WEALTH.includes(kind) && has(['正官']) && has(['食神']))
@@ -362,8 +365,8 @@ export function analyzeGodShift(pillars, reading) {
   if (RESOURCE.includes(kind) && has(['七杀']) && !has(WEALTH)) {
     xiongMakes.push('《论四凶神能成格》：印绶透七杀生印，七杀虽凶而能助印成格（煞能成格）');
   }
-  if (WEALTH.includes(kind) && has(['伤官']) && has(PEER) && ofGods(stems, ['伤官']).length === 1) {
-    xiongMakes.push('《论四凶神能成格》：财逢比劫而见一位伤官化劫生财，正合“财不忌伤，伤能成格”之理');
+  if (reading.subPattern?.id === 'cai_shangguan') {
+    xiongMakes.push('《论四凶神能成格》：财逢比劫而见一位伤官，若财轻比重，伤官可化劫生财');
   }
   if ((kind === '食神' && has(['七杀']) && has(['偏印']))
     || (kind === '正官' && has(['偏印']) && !has(['食神']))) {

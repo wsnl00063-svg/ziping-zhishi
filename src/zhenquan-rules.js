@@ -290,12 +290,17 @@ export function analyzeTombClash(pillars, pattern, usefulGod) {
 }
 
 // 六、《论相神紧要》：识别盘中相神线索并核查“相神是否被合伤”
-export function analyzePhaseGod(pattern, usefulGod, stems, reasons) {
+export function analyzePhaseGod(pattern, usefulGod, stems, reasons, branch) {
   const kind = usefulGod || pattern.replace('格', '');
   const joined = reasons.join('；');
   const candidates = [];
 
-  if (kind === '正官') {
+  if (branch === 'yin_use_cai') candidates.push({ role: '制印之财', gods: WEALTH });
+  else if (branch === 'shi_summer') candidates.push({ role: '润木之印', gods: ['正印'] });
+  else if (branch === 'sha_quguan') candidates.push({ role: '制官之伤', gods: ['伤官'] });
+  else if (branch === 'sha_food_seal') candidates.push({ role: '制食之印', gods: RESOURCE });
+  else if (branch === 'guan_yin' || branch === 'guan_shang_yin') candidates.push({ role: '护官之印', gods: RESOURCE });
+  else if (kind === '正官') {
     if (joined.includes('官逢伤而透印')) candidates.push({ role: '护官救应之相', gods: RESOURCE });
     else {
       if (stems.some((s) => WEALTH.includes(s.god))) candidates.push({ role: '生官之相', gods: WEALTH });

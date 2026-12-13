@@ -68,7 +68,24 @@ export function assessStrength(pillars) {
       clash: branches.includes(CLASH[branch]) }];
   });
   const deep = places.filter(p => p.deep && !p.clash);
-  const support = stems.some(seal) || main.some(g => seal(tenGod(day, g)));
+  // 地支受冲时仍列出藏干，但不把受冲的根作为判强的唯一依据。
+  const stable = branches.filter(b => !branches.includes(CLASH[b]));
+  const sealRoots = stable.filter(b => hideOf(b).some(g => seal(tenGod(day, g))));
+  const sealBase = stable.filter(b => seal(tenGod(day, hideOf(b)[0])));
+  const support = sealBase.length > 0 || (stems.some(seal) && sealRoots.length > 0);
+  const exposedSeal = pillars.filter((p, i) => i !== 2 && seal(tenGod(day, p.gan)));
+  const pressure = g => officer(g) || wealth(g) || output(g);
+  const pressureBranches = stable.filter(b => pressure(tenGod(day, hideOf(b)[0])));
+  const pressureCount = stems.filter(pressure).length;
+  const heavyDrain = pressure(monthGod) && stable.includes(month) &&
+    pressureBranches.length >= 2 && pressureCount >= 2;
+  const dominantDrain = pressureBranches.length >= 3 && pressureCount >= 2;
+  const noVisibleHelp = stems.every(pressure);
+  const abundantHelp = stems.filter(peer).length >= 2 ||
+    (sealBase.length >= 2 && (stems.some(seal) || stems.some(peer)));
+  const steady = places.filter(p => !p.clash);
+  const evidenceFlags = { sealBase, sealRoots, support, heavyDrain, pressureBranches, pressureCount, stableRoots: steady.length,
+    deepRoots: deep.length, exposedSeal: exposedSeal.map(p => p.gan) };
   const allies = stems.some(peer);
   const drained = stems.some(output) || stems.some(wealth) || stems.some(officer);
   const inSeason = peer(monthGod);
@@ -80,33 +97,69 @@ export function assessStrength(pillars) {
     : (pillars.length === 4 ? '四支' : '已知三支') + '都不藏' + self;
   const evidence = [seasonText, rootText];
   if (allies) evidence.push(visibleSupport.join('、') + '与日主同类');
-  if (support) evidence.push('天干或地支本气有' + SOURCE[self] + '生' + self);
+  if (exposedSeal.length) evidence.push(exposedSeal.map(p => p.gan).join('、') + '为印' +
+    (sealRoots.length ? '，在' + [...new Set(sealRoots)].join('、') + '有根' : '，没有未受冲的根'));
+  else if (sealBase.length) evidence.push([...new Set(sealBase)].join('、') + '的本气能生' + self);
+  else if (main.some(g => seal(tenGod(day, g)))) evidence.push('印星所在的地支受冲');
   else if (hiddenSource.length) evidence.push('生' + self + '的' + SOURCE[self] + '只藏在' + [...new Set(hiddenSource)].join('、') + '中');
   let verdict = '强弱未定';
   let reason;
   if (pillars.length < 4) {
     reason = '缺少时柱，先看已知三柱，暂不定强弱。';
-  } else if (!places.length && !support && drained && !seal(monthGod)) {
+  } else if (places.length && !steady.length) {
+    reason = '能帮日主的根都逢冲，要结合其他支的关系再看。';
+  } else if (!places.length && !support && drained && !seal(monthGod) && !exposedSeal.length &&
+      !main.some(g => seal(tenGod(day, g)))) {
     verdict = '偏弱';
     reason = allies ? seasonText + '。' + visibleSupport.join('、') + '能帮身，但地支都不藏' + self + '。'
       : '地支没有' + self + '根，天干也没有印星或同类相助。';
-  } else if (places.length && places.every(p => p.clash)) {
-    reason = '能帮日主的根都逢冲，要结合其他支的关系再看。';
-  } else if (places.length && !deep.length && !support && !allies && !inSeason && drained) {
+  } else if (!places.length && !allies && exposedSeal.length <= 1 &&
+      ((heavyDrain && !sealBase.length) || (dominantDrain && sealBase.length <= 1) ||
+       (noVisibleHelp && sealBase.length <= 1 && pressureBranches.length >= 2))) {
     verdict = '偏弱';
-    reason = '虽有根，但缺少稳固的本气根或阳干长生根，天干也缺少帮扶。';
+    reason = '四支都不藏' + self + '，' + seasonText + '。' +
+      (exposedSeal.length ? '虽有印星，但' : '') + '天干和地支都有多处克、泄或耗身。';
+  } else if (steady.length === 1 && !deep.length && noVisibleHelp &&
+      pressureBranches.length >= 2 && sealBase.length <= 1) {
+    verdict = '偏弱';
+    reason = '只有' + steady[0].position + steady[0].branch + '留有弱根，天干没有印星或同类帮身，地支又有多处消耗。';
+  } else if (steady.length === 1 && !deep.length && !support && !inSeason && drained &&
+      ((!allies && !exposedSeal.length) || heavyDrain)) {
+    verdict = '偏弱';
+    reason = '只有' + steady[0].position + steady[0].branch + '留有未受冲的弱根。' +
+      (heavyDrain ? '月令不帮身，天干也有多处消耗。' : '天干没有印星或同类帮身。');
+  } else if (steady.length >= 2 && (allies || exposedSeal.length) && sealBase.length >= 2 &&
+      !stems.some(officer) && !heavyDrain) {
+    verdict = '偏强';
+    reason = '有' + steady.map(p => p.position + p.branch).join('、') + '作根，另有多处印星相生。';
   } else if (inSeason && !allies && (!support || (stems.includes('七杀') && stems.includes('正官'))) && stems.some(officer) &&
       main.some(g => officer(tenGod(day, g))) && !stems.some(output)) {
     reason = '虽然得令，克制日主的五行也有根，不能直接判强。';
-  } else if (deep.length && (allies || support) && (deep.length > 1 || inSeason || seal(monthGod) || (allies && support))) {
+  } else if (deep.length >= 2 && !heavyDrain && (inSeason || support || allies)) {
+    verdict = '偏强';
+    reason = deep.map(p => p.position + p.branch).join('、') + '都有稳固的根，' +
+      (inSeason ? '月令也帮身。' : support ? '又有印星相生。' : '天干也有同类帮身。');
+  } else if (deep.length === 1 && abundantHelp && !stems.some(officer)) {
+    verdict = '偏强';
+    reason = deep[0].position + deep[0].branch + '有稳固的根，' +
+      (stems.filter(peer).length >= 2 ? '另有两处以上同类帮身。' : '还有多处印星相生。');
+  } else if (steady.length === 1 && deep.length && noVisibleHelp && !support &&
+      pressureBranches.length >= 3 && !inSeason) {
+    verdict = '偏弱';
+    reason = '虽有' + deep[0].position + deep[0].branch + '作根，但其余三支和天干都在克、泄或耗身。';
+  } else if (deep.length === 1 && heavyDrain && !(allies && support)) {
+    reason = '有' + deep[0].position + deep[0].branch + '作根，但月令和天干都在克、泄或耗身，两边轻重仍难确定。';
+  } else if (deep.length === 1 && (allies || support) &&
+      ((stable.includes(month) && (inSeason || seal(monthGod))) || (allies && support))) {
     verdict = '偏强';
     reason = (inSeason ? '当月本气与日主同类' : '虽非同类当令') + '，有' +
       deep.map(p => p.position + p.branch).join('、') + '作根，' + (support ? '又有印星相生。' : '天干也有同类相助。');
   } else {
-    reason = places.length ? rootText + '可以帮身，单凭这一点还不能定强弱。'
+    reason = steady.length ? steady.map(p => p.position + p.branch + '有根').join('、') + '。' +
+      (support ? '有印星相生，但根气和消耗的轻重还难比较。' : '还要看这些根能否抵得住克泄。')
       : '地支没有' + self + '根，还要看' + SOURCE[self] + '能给' + self + '多少支持。';
   }
-  return { verdict, reason, places, evidence: evidence.join('，') + '。', self, day, source: SOURCE[self], monthGod };
+  return { verdict, reason, places, factors: evidenceFlags, evidence: evidence.join('，') + '。', self, day, source: SOURCE[self], monthGod };
 }
 
 // 格局用神指从月令取出的主线，和判断日主需要哪种扶助分开。
