@@ -1,3 +1,4 @@
+import { readingRows } from './structure.js';
 import { beijingNow, buildChart, defaultSelection, flowDays, flowHours, hourPosition, liveSolarClock, solarMonthDates } from './chart.js';
 import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
@@ -733,56 +734,60 @@ function zhenquanSection(chart, layers, selectedDetails) {
   return h('details', { class: 'reference zhenquan-box', 'data-section': 'zhenquan' }, [
     h('summary', {}, '查看《子平真诠》格局与行运核对'),
     chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下格局取用与岁运核对均不计时柱。'),
-    h('div', { class: 'zq-head' }, [
-      h('div', { class: 'zq-title-group' }, [
-        h('strong', { class: 'zq-pattern' }, reading.pattern),
-        h('span', { class: `zq-status ${zhenquanStatusClass(reading.status)}` }, reading.status),
-        h('span', { class: 'zq-meta' }, `${reading.usage}${reading.usefulText ? ` · ${reading.usefulText}` : ''}`)
+    h('dl', { class: 'reading-rows' }, readingRows(reading, layers).map(({ title, body }) =>
+      h('div', {}, [h('dt', {}, title), h('dd', {}, body)])
+    )),
+    h('details', { class: 'zq-proof', 'data-section': 'proof' }, [
+      h('summary', {}, '查看判断依据和原书篇目'),
+      h('div', { class: 'zq-head' }, [
+        h('div', { class: 'zq-title-group' }, [
+          h('strong', { class: 'zq-pattern' }, reading.pattern),
+          h('span', { class: `zq-status ${zhenquanStatusClass(reading.status)}` }, reading.status),
+          h('span', { class: 'zq-meta' }, `${reading.usage}${reading.usefulText ? ` · ${reading.usefulText}` : ''}`)
+        ]),
+        h('div', { class: 'zq-chapters' }, (reading.chapters || []).map((name) => h('span', { class: 'zq-chapter' }, `《${name}》`)))
       ]),
-      h('div', { class: 'zq-chapters' }, (reading.chapters || []).map((name) => h('span', { class: 'zq-chapter' }, `《${name}》`)))
-    ]),
-    h('div', { class: 'facts zq-facts' }, [
-      reading.evidence.groups.length > 0 && fact('原局三支组合', reading.evidence.groups.map((group) => group.name).join('、')),
-      fact('月令藏干', reading.monthText),
-      fact('月令透出', reading.evidence.reveals),
-      fact('日主根气', reading.evidence.rootText),
-      fact('天干十神', reading.evidence.stemText),
-      fact('相神线索', reading.phaseGod?.summary || '—'),
-      fact('气候调候', `${reading.climate?.season || ''}令 · ${reading.climate?.foundText || '—'}`)
-    ]),
-    ...luckLayers.filter((layer) => layer.focus).map((layer) =>
-      h('p', { class: 'zq-focus' }, [h('strong', {}, layer.label + ' · ' + layer.ganZhi + '　'), layer.focus + '。'])
-    ),
-    h('div', { class: 'zq-section' }, [
-      h('h3', {}, '成败救应与原局细核'),
-      h('ul', { class: 'zq-list' }, reading.reasons.map((line) => h('li', {}, line))),
-      deepChecks.length ? h('ul', { class: 'zq-sublist zq-deep-list' }, deepChecks.map((line) => h('li', {
-        class: line.includes('相神被合伤') ? 'is-alert' : ''
-      }, line))) : null
-    ]),
-    h('div', { class: 'zq-section' }, [
-      h('h3', {}, '气候调候与本格取运法度'),
-      reading.climate?.principle ? h('p', { class: 'zq-climate' }, reading.climate.principle) : null,
-      reading.luckGuide?.length ? h('ul', { class: 'zq-list' }, reading.luckGuide.map((line) => h('li', {}, line))) : null
-    ]),
-    h('div', { class: 'zq-section' }, [
-      h('h3', {}, '所选岁运逐层核对（干支分看 · 成格变格）'),
-      h('div', { class: 'zq-layers' }, luckLayers.map((layer) => h('div', { class: 'zq-layer' }, [
-        h('div', { class: 'zq-layer-head' }, [
-          h('strong', {}, `${layer.label} · ${layer.ganZhi}`),
-          h('span', {}, layer.headline)
-        ]),
-        h('div', { class: 'zq-split' }, [
-          h('div', {}, [h('span', {}, '运干（动）'), layer.stemNote]),
-          h('div', {}, [h('span', {}, '运支（静）'), layer.branchNote])
-        ]),
-        ...(layer.transformNotes || []).map((line) => h('p', { class: 'zq-focus' }, line)),
-        (layer.links?.length || layer.notes?.length)
-          ? h('ul', { class: 'zq-sublist' }, [...(layer.links || []), ...(layer.notes || [])].map((line) => h('li', {}, line)))
-          : null
-      ])))
-    ]),
-    h('p', { class: 'note zq-disclaimer' }, '以上仅按清代沈孝瞻《子平真诠》原著篇章列示盘中干支证据，力量轻重与取舍仍须人工辨别，不作现实吉凶断语。')
+      h('div', { class: 'facts zq-facts' }, [
+        reading.evidence.groups.length > 0 && fact('原局三支组合', reading.evidence.groups.map((group) => group.name).join('、')),
+        reading.secondary && fact('兼看', reading.secondary),
+        fact('月令藏干', reading.monthText),
+        fact('月令透出', reading.evidence.reveals),
+        fact('强弱依据', reading.strength.evidence),
+        fact('天干十神', reading.evidence.stemText),
+        fact('相神线索', reading.phaseGod?.summary || '—'),
+        fact('气候调候', `${reading.climate?.season || ''}令 · ${reading.climate?.foundText || '—'}`)
+      ]),
+      h('div', { class: 'zq-section' }, [
+        h('h3', {}, '成败救应与原局细核'),
+        h('ul', { class: 'zq-list' }, reading.reasons.map((line) => h('li', {}, line))),
+        deepChecks.length ? h('ul', { class: 'zq-sublist zq-deep-list' }, deepChecks.map((line) => h('li', {
+          class: line.includes('相神被合伤') ? 'is-alert' : ''
+        }, line))) : null
+      ]),
+      h('div', { class: 'zq-section' }, [
+        h('h3', {}, '气候调候与本格取运法度'),
+        reading.climate?.principle ? h('p', { class: 'zq-climate' }, reading.climate.principle) : null,
+        reading.luckGuide?.length ? h('ul', { class: 'zq-list' }, reading.luckGuide.map((line) => h('li', {}, line))) : null
+      ]),
+      h('div', { class: 'zq-section' }, [
+        h('h3', {}, '所选岁运逐层核对（干支分看 · 成格变格）'),
+        h('div', { class: 'zq-layers' }, luckLayers.map((layer) => h('div', { class: 'zq-layer' }, [
+          h('div', { class: 'zq-layer-head' }, [
+            h('strong', {}, `${layer.label} · ${layer.ganZhi}`),
+            h('span', {}, layer.headline)
+          ]),
+          h('div', { class: 'zq-split' }, [
+            h('div', {}, [h('span', {}, '运干（动）'), layer.stemNote]),
+            h('div', {}, [h('span', {}, '运支（静）'), layer.branchNote])
+          ]),
+          ...(layer.transformNotes || []).map((line) => h('p', { class: 'zq-focus' }, line)),
+          (layer.links?.length || layer.notes?.length)
+            ? h('ul', { class: 'zq-sublist' }, [...(layer.links || []), ...(layer.notes || [])].map((line) => h('li', {}, line)))
+            : null
+        ])))
+      ]),
+      h('p', { class: 'note zq-disclaimer' }, '强弱和取用按程序列出的条件初判。用神在这里指取格所用的十神。')
+    ])
   ]);
 }
 

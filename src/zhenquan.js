@@ -1,4 +1,5 @@
-import { CLASH, HE, element, hideOf, monthMeet, natalEvidence, roots, tenGod } from './relations.js';
+import { assessStrength, monthConflict, primaryChoice, usePath } from './structure.js';
+import { HE, element, hideOf, monthMeet, natalEvidence, roots, tenGod } from './relations.js';
 import {
   analyzeClimate,
   analyzeLuckDetailed,
@@ -15,8 +16,6 @@ const YANG_REN = { 甲: '卯', 丙: '午', 戊: '午', 庚: '酉', 壬: '子' };
 // The yang stem of the stored element can be visible without a literal hidden-stem match.
 // 《论财》 gives 甲透未库. Keep this reading distinct from exact exposure.
 const STORE = { 辰: '壬', 戌: '丙', 丑: '庚', 未: '甲' };
-const PAIR = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
-const SAN_HE = ['申子辰', '亥卯未', '寅午戌', '巳酉丑'];
 const QI_ROLE = ['本气', '中气', '余气'];
 const LU_PICK = ['正官', '七杀', '正财', '偏财', '食神'];
 const WEALTH = ['正财', '偏财'];
@@ -156,22 +155,12 @@ function apart(left, right) {
   return nearest >= 2;
 }
 
-function monthClashed(monthZhi, branches) {
-  return branches.some((zhi) => zhi !== monthZhi && CLASH[monthZhi] === zhi);
-}
-
-function monthClashRescues(monthZhi, branches) {
-  const clashZhi = CLASH[monthZhi];
-  const clues = [];
-  if (branches.includes(PAIR[monthZhi])) {
-    clues.push(`${monthZhi}${PAIR[monthZhi]}六合`);
-  }
-  if (branches.includes(PAIR[clashZhi])) {
-    clues.push(`${clashZhi}${PAIR[clashZhi]}六合`);
-  }
-  const sanHe = SAN_HE.find((g) => (g.includes(monthZhi) || g.includes(clashZhi)) && [...g].every((b) => branches.includes(b)));
-  if (sanHe) clues.push(`${sanHe}三合`);
-  return clues;
+function addConflict(branches, notes, breaks) {
+  const conflict = monthConflict(branches);
+  if (!conflict) return;
+  if (conflict.clues.length) notes.push('提纲遇冲另见' + conflict.clues.join('、'));
+  notes.push(conflict.text);
+  if (['direct', 'competing'].includes(conflict.type)) breaks.push('提纲被冲');
 }
 
 function combinedWith(stems, targets) {
@@ -243,12 +232,8 @@ function assessWealth(stems, branches, monthZhi) {
   if (resource.length) reasons.push('印星透出，须看财印的位置与生克是否相碍');
   if (peers.length && !hurt.length && !food.length) reasons.push('比劫透出，是否构成夺财还要比较财与比劫的强弱');
   if (!reasons.length) reasons.push('天干所见不足以认定财格的具体用法');
-  if (monthClashed(monthZhi, branches)) {
-    const rescues = monthClashRescues(monthZhi, branches);
-    reasons.push(rescues.length
-      ? `月支遇冲，另见${rescues.join('、')}，能否会合解冲仍需另核`
-      : '月支遇冲，需查有无会合解冲');
-  }
+  const conflict = monthConflict(branches);
+  if (conflict) reasons.push(conflict.text);
   return { usage: '顺用', status: '待核', reasons };
 }
 
@@ -259,11 +244,7 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
   const breaks = [];
   const saves = [];
   let missing = '未见相神';
-  if (monthClashed(monthZhi, branches)) {
-    breaks.push('提纲被冲');
-    const rescues = monthClashRescues(monthZhi, branches);
-    if (rescues.length) notes.push(`提纲遇冲另见${rescues.join('、')}，能否会合解冲仍须另核`);
-  }
+  addConflict(branches, notes, breaks);
 
   const wealth = ofGods(stems, WEALTH);
   const resource = ofGods(stems, RESOURCE);
@@ -395,6 +376,10 @@ export function judgeChart(pillars) {
   }));
   const monthText = qi.map((item) => `${item.role}${item.gan}${item.god}`).join('、');
 
+  const direct = qi.filter((item) => stems.some((stem) => stem.gan === item.gan));
+  const strength = assessStrength(pillars);
+  const conflict = monthConflict(branches);
+
   function finish(pattern, usage, usefulGod, usefulState, verdict, extra = {}) {
     const meta = PATTERN_META[pattern] || { chapters: ['论用神', '论行运'], luckGuide: [] };
     const climate = analyzeClimate(pillars, pattern);
@@ -407,7 +392,9 @@ export function judgeChart(pillars) {
       ? '《论外格用舍》：月令与日主同气且干头未透财官杀食，属“月令无用”，方可进一步核查外格'
       : '《论外格用舍》：提纲自有用神（即便有破亦非无用），不弃月令另寻外格';
 
-    const chapterSet = new Set([...meta.chapters, '论用神配气候得失']);
+    const chapterSet = new Set([...meta.chapters, '论用神配气候得失', '论十干得时不旺失时不弱']);
+    if (extra.primaryNote) chapterSet.add('论用神变化');
+    if (conflict) chapterSet.add('论刑冲会合解法');
     if (purityNotes.length) chapterSet.add('论用神纯杂');
     if (combines.length) chapterSet.add('论十干合而不合');
     if (sequenceNotes.length) chapterSet.add('论生克先后分吉凶');
@@ -415,7 +402,8 @@ export function judgeChart(pillars) {
     if (phaseGod.warnings.length || phaseGod.summary !== '原局干头未见明确相神或尚待辨别') chapterSet.add('论相神紧要');
     if (extra.outerEligible) chapterSet.add('论外格用舍');
 
-    return {
+    const reading = {
+      strength, conflict, secondary: extra.secondary || '', primaryNote: extra.primaryNote || '',
       school: '子平真诠',
       pattern,
       usage,
@@ -437,10 +425,30 @@ export function judgeChart(pillars) {
       wealth: WEALTH.includes(usefulGod),
       mixedMonth: Boolean(STORE[monthZhi])
     };
+    if (conflict && !reading.reasons.includes(conflict.text)) reading.reasons.push(conflict.text);
+    if (conflict && ['mixed', 'relief'].includes(conflict.type) && reading.status === '成格') reading.status = '待核';
+    if (['正财格', '偏财格'].includes(pattern) && !conflict && strength.verdict === '偏强' &&
+        stems.some(s => s.god === '食神') && stems.some(s => ['比肩', '劫财'].includes(s.god)) &&
+        stems.every(s => ['食神', '比肩', '劫财', ...WEALTH].includes(s.god)) &&
+        !combines.length && strength.places.every(p => !p.clash)) {
+      reading.status = '成格';
+      reading.reasons = reading.reasons.filter(line => !line.startsWith('食神可生财，'));
+      reading.reasons.push('财用食生，日主有根，天干有比劫相助，未见官杀透出');
+    }
+    if (strength.verdict === '偏弱' && reading.status === '成格' && ['食神', '伤官'].includes(usefulGod)) {
+      reading.status = '待核';
+      reading.reasons.push('日主偏弱，还要看是否有足够的生扶来承担食伤的消耗');
+    }
+    if (pattern === '偏财格' && day === '壬' && monthZhi === '巳' && direct.length === 1 &&
+        direct[0].gan === '丙' && stems.every(s => ['丙', '壬', '癸'].includes(s.gan))) {
+      reading.primaryNote = '巳中丙火透出，戊土留在地支。先取偏财，不能把藏着的七杀当作已经透出。';
+    }
+    if (pillars.length < 4) reading.status = '待核';
+    reading.path = usePath(reading, strength);
+    return reading;
   }
 
   const ben = qi[0];
-  const direct = qi.filter((item) => stems.some((stem) => stem.gan === item.gan));
   const meet = monthMeet(branches);
   if (meet) {
     const center = hideOf(meet[1])[0];
@@ -487,11 +495,7 @@ export function judgeChart(pillars) {
     let missing = '阳刃已见官杀，财印未露';
     const hasControl = officer.length || kill.length;
     const hasReveal = wealth.length || resource.length;
-    if (monthClashed(monthZhi, branches)) {
-      breaks.push('提纲被冲');
-      const rescues = monthClashRescues(monthZhi, branches);
-      if (rescues.length) notes.push(`提纲遇冲另见${rescues.join('、')}，能否会合解冲仍须另核`);
-    }
+    addConflict(branches, notes, breaks);
     if (!hasControl) breaks.push('阳刃不见官杀');
     else if (hurt.length) {
       saves.push(hasReveal ? '阳刃透官杀而露财印' : '阳刃已透官杀');
@@ -534,6 +538,14 @@ export function judgeChart(pillars) {
   }
 
   const tou = direct.filter((item) => !['比肩', '劫财'].includes(item.god));
+  const choice = primaryChoice(day, monthZhi, qi, direct);
+  if (choice) {
+    const { chosen, secondary, note } = choice;
+    const seen = direct.includes(chosen);
+    const inner = evaluate(chosen.god, stems, branches, monthZhi, seen);
+    return finish(chosen.god + '格', inner.usage, chosen.god, chosen.gan + (seen ? '透干' : '未透'), inner,
+      { secondary, primaryNote: note, purityNotes: analyzePurity(direct) });
+  }
   if (tou.length > 1) {
     return finish('多干并透', '待核', '', tou.map((t) => t.gan + t.god).join('、'), {
       status: '待核',

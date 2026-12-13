@@ -1,3 +1,5 @@
+import { readingRows } from './structure.js';
+
 const PILLAR_LABELS = ['年柱', '月柱', '日柱', '时柱'];
 
 export function yunText(chart) {
@@ -89,6 +91,8 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
     lines.push(
       '',
       '【《子平真诠》取格核对】',
+      ...readingRows(r, layers).map(({ title, body }) => title + '　' + body),
+      '强弱依据　' + r.strength.evidence,
       `格局：${r.pattern}｜取用：${r.usage}｜初核：${r.status}${r.usefulText ? `｜用神：${r.usefulText}` : ''}`,
       `月令藏干：${r.monthText}`,
       `月令透出：${r.evidence.reveals}`,
@@ -97,9 +101,6 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
       `气候调候：${r.climate ? `${r.climate.season}令，${r.climate.foundText}` : '—'}`,
       `成败救应：${r.reasons.join('；')}`
     );
-    for (const layer of layers.slice(0, 3)) {
-      if (layer.focus) lines.push(`${layer.label} · ${layer.ganZhi}：${layer.focus}。`);
-    }
     const deep = [
       ...(r.purityNotes || []),
       ...(r.phaseGod?.warnings || []),

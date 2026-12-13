@@ -103,7 +103,7 @@ export function analyzePurity(exposedItems) {
       const b = exposedItems[j];
       const pair = [groupOfGod(a.god), groupOfGod(b.god)].sort().join('+');
       const label = `${a.gan}${a.god}与${b.gan}${b.god}`;
-      if (['官+财', '财+食', '官+印', '印+杀', '杀+食', '伤+财', '伤+印'].includes(pair)) {
+      if (['官+财', '财+食', '印+官', '印+杀', '杀+食', '伤+财', '伤+印'].includes(pair)) {
         notes.push(`兼透${label}：按《论用神纯杂》属“互用而两相得”之象，仍须核轻重与位置`);
       } else if (['伤+官', '印+财', '官+杀'].includes(pair)) {
         notes.push(`兼透${label}：按《论用神纯杂》属“两不相谋”之象，须查隔位或救应`);
@@ -343,8 +343,6 @@ export function analyzePhaseGod(pattern, usefulGod, stems, reasons) {
 export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDetails) {
   const dayGan = pillars[2].gan;
   const monthZhi = pillars[1].zhi;
-  const monthHidden = hideOf(monthZhi);
-  const natalStemGans = pillars.filter((_, i) => i !== 2).map((p) => p.gan);
 
   return periodLayers.map((layer, idx) => {
     const detail = selectedDetails[idx];
@@ -365,7 +363,7 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
     const { gan, zhi } = detail;
     const god = tenGod(dayGan, gan);
     const stemParts = [`${gan}${god}（天干主动）`];
-    if (monthHidden.includes(gan)) {
+    if (layer.change.fromMonth) {
       stemParts.push(`自月令${monthZhi}透清`);
     }
     const heNatal = pillars.flatMap((p, i) => (HE[gan] === p.gan ? [`${POS_STEM[i]}${p.gan}`] : []));
@@ -382,9 +380,9 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
 
     // 《论行运成格变格》线索
     const transformNotes = [];
-    if (reading.status === '待核' && reading.pattern === '杂气月' && monthHidden.includes(gan)) {
+    if (!layer.change.wasVisible && reading.status === '待核' && reading.pattern === '杂气月' && layer.change.fromMonth) {
       transformNotes.push(`成格线索：杂气${monthZhi}月原未透干，此层透出月令所藏${gan}${god}（《论行运成格变格》）`);
-    } else if (reading.usefulGod && monthHidden.includes(gan) && god !== reading.usefulGod && !['比肩', '劫财'].includes(god) && !natalStemGans.includes(gan)) {
+    } else if (reading.usefulGod && layer.change.fromMonth && god !== reading.usefulGod && !['比肩', '劫财'].includes(god) && !layer.change.wasVisible) {
       transformNotes.push(`变格线索：原局取${reading.pattern}，此层透出月令另一藏干${gan}${god}，须核是否变格及原局有无制护`);
     }
     const monthGroups = formations.filter((g) => g.branches.includes(monthZhi));
@@ -392,10 +390,6 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
       const formed = monthGroups.map((g) => g.name).join('、');
       transformNotes.push(`成格/变格线索：此支会同月令${monthZhi}成${formed}，须核月令气势是否转化`);
     }
-    if (CLASH[monthZhi] === zhi) {
-      transformNotes.push(`提纲受冲：${zhi}冲月令${monthZhi}，须核原局与岁运有无会合解冲`);
-    }
-
 
     return {
       label: layer.label,
