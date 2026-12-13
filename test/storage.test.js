@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  addChartEvent,
   exportSavedPayload,
   importSavedPayload,
   normalizeSavedList,
+  removeChartEvent,
   removeSaved,
   updateSavedNote,
   upsertSaved
@@ -102,4 +104,35 @@ test('非法 JSON 或缺少有效记录时给出明确提示', () => {
   assert.throws(() => importSavedPayload([], '{"foo":1}'), /排盘记录列表/);
   assert.throws(() => importSavedPayload([], '{"charts":[{"input":{"year":"bad"}}]}'), /有效排盘记录/);
   assert.deepEqual(normalizeSavedList([{ input: { year: 1800 } }, { input: sampleA }]).length, 1);
+});
+
+test('支持为命盘增删流年实事标注、自动建档、保留备注并在 JSON 备份中合并去重', () => {
+  // 未存盘时添加事件自动建档并按年升序排列
+  const first = addChartEvent([], sampleA, { year: 2024, tag: '变动', text: '调岗搬家' }, { now: 1000, id: 'e1' });
+  assert.equal(first.createdChart, true);
+  assert.equal(first.saved.length, 1);
+  assert.equal(first.item.events.length, 1);
+
+  const second = addChartEvent(first.saved, sampleA, { year: 2018, tag: '顺遂', text: '升职加薪' }, { now: 2000, id: 'e2' });
+  assert.equal(second.createdChart, false);
+  assert.deepEqual(second.item.events.map((e) => e.year), [2018, 2024]);
+
+  // 晚子时切 sect 时签名一致，保留全部事件
+  const afterSwitch = upsertSaved(second.saved, { ...sampleA, sect: 1 }, { now: 3000 });
+  assert.equal(afterSwitch.updated, true);
+  assert.equal(afterSwitch.item.events.length, 2);
+
+  // JSON 导出与导入合并保留双方事件并去重
+  const backup = exportSavedPayload(afterSwitch.saved, '2026-12-13T14:00:00.000Z');
+  const otherLocal = addChartEvent([], sampleA, { year: 2026, tag: '节点', text: '置业定居' }, { now: 4000, id: 'e3' }).saved;
+  const merged = importSavedPayload(otherLocal, backup);
+  assert.deepEqual(merged.saved[0].events.map((e) => e.year), [2018, 2024, 2026]);
+
+  // 删除单条与全部事件
+  const chartId = merged.saved[0].id;
+  let afterDel = removeChartEvent(merged.saved, chartId, 'e2');
+  assert.deepEqual(afterDel[0].events.map((e) => e.year), [2024, 2026]);
+  afterDel = removeChartEvent(afterDel, chartId, 'e1');
+  afterDel = removeChartEvent(afterDel, chartId, 'e3');
+  assert.equal('events' in afterDel[0], false);
 });

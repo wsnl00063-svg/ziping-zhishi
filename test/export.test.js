@@ -5,7 +5,7 @@ import { formatChartText } from '../src/export.js';
 import { periodSummary } from '../src/plain.js';
 import { analyzePeriods } from '../src/relations.js';
 
-function makeExport(input, { note = '', now = Date.parse('2026-12-12T23:15:00+08:00') } = {}) {
+function makeExport(input, { note = '', events = [], now = Date.parse('2026-12-12T23:15:00+08:00') } = {}) {
   const chart = buildChart(input);
   chart.place = input.longitude == null ? '不校正（北京时间）' : '景德镇';
   const sel = defaultSelection(chart, now);
@@ -25,7 +25,7 @@ function makeExport(input, { note = '', now = Date.parse('2026-12-12T23:15:00+08
     day.detail,
     hour.detail
   ]);
-  return formatChartText({ chart, dayun, year, month, day, hour, summary, layers, note });
+  return formatChartText({ chart, dayun, year, month, day, hour, summary, layers, note, events });
 }
 
 test('导出排盘纯文本包含四柱、真太阳时校正、岁运与干支关系', () => {
@@ -145,4 +145,26 @@ test('复制文本有原局强弱与格局依据，不输出重复的岁运摘�
   assert.match(partial, /初核：待核/);
   assert.doesNotMatch(partial.split('强弱依据　')[1].split('\n')[0], /时支|时干/);
   assert.ok((complete.split('【干支关系】')[0].match(/^大运 · /gm) || []).length <= 1);
+});
+
+test('存在流年实事标注时，导出纯文本附上实事节点复盘与对应大运流年', () => {
+  const text = makeExport({
+    name: '复盘盘',
+    gender: 'male',
+    calendar: 'solar',
+    year: 1990,
+    month: 1,
+    day: 27,
+    hour: 8,
+    minute: 30,
+    longitude: 117.18
+  }, {
+    events: [
+      { id: 'e1', year: 2021, tag: '变动', text: '换城市发展' },
+      { id: 'e2', year: 2026, tag: '顺遂', text: '项目落地' }
+    ]
+  });
+  assert.match(text, /【实事节点复盘】/);
+  assert.match(text, /2021年（大运 甲戌 · 流年 辛丑，32岁）｜\[变动\] 换城市发展/);
+  assert.match(text, /2026年（大运 甲戌 · 流年 丙午，37岁）｜\[顺遂\] 项目落地/);
 });

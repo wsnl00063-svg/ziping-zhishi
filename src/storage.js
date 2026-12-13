@@ -1,11 +1,35 @@
 export const SAVED_KEY = 'zipan.charts.v1';
 export const MAX_SAVED = 64;
 export const MAX_NOTE_LENGTH = 80;
+export const MAX_EVENTS = 48;
+export const MAX_EVENT_LENGTH = 80;
+export const EVENT_TAGS = ['变动', '顺遂', '坎坷', '节点'];
 
 const NUMBER_FIELDS = ['year', 'month', 'day', 'hour', 'minute'];
 
 export function sanitizeNote(note) {
   return String(note ?? '').trim().slice(0, MAX_NOTE_LENGTH);
+}
+
+export function sanitizeEvents(rawEvents) {
+  if (!Array.isArray(rawEvents)) return [];
+  const seen = new Set();
+  const clean = [];
+  rawEvents.forEach((raw, index) => {
+    if (!raw || typeof raw !== 'object') return;
+    const year = Number(raw.year);
+    const text = String(raw.text ?? '').trim().slice(0, MAX_EVENT_LENGTH);
+    if (!Number.isInteger(year) || year < 1900 || year > 2100 || !text) return;
+    const tag = EVENT_TAGS.includes(raw.tag) ? raw.tag : '节点';
+    const key = `${year}|${tag}|${text}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const id = typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim()
+      : `ev-${year}-${index}-${Math.random().toString(36).slice(2, 6)}`;
+    clean.push({ id, year, tag, text });
+  });
+  return clean.sort((a, b) => a.year - b.year || a.id.localeCompare(b.id)).slice(0, MAX_EVENTS);
 }
 
 export function normalizeInput(raw) {
@@ -50,8 +74,10 @@ export function normalizeItem(raw, fallbackTime = Date.now()) {
   const savedAt = Number.isFinite(Number(raw.savedAt)) ? Number(raw.savedAt) : fallbackTime;
   const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `${savedAt}-${Math.random().toString(36).slice(2, 7)}`;
   const note = sanitizeNote(raw.note);
+  const events = sanitizeEvents(raw.events);
   const item = { id, savedAt, input };
   if (note) item.note = note;
+  if (events.length) item.events = events;
   return item;
 }
 
@@ -81,19 +107,21 @@ export function chartSignature(input) {
   ].join('|');
 }
 
-export function upsertSaved(list, input, { now = Date.now(), id = String(now), note } = {}) {
+export function upsertSaved(list, input, { now = Date.now(), id = String(now), note, events } = {}) {
   const normalized = normalizeInput(input);
   if (!normalized) throw new Error('这份盘的信息不完整，没法保存。');
   const signature = chartSignature(normalized);
   const existingIndex = list.findIndex((item) => chartSignature(item.input) === signature);
   const existing = existingIndex >= 0 ? list[existingIndex] : null;
   const mergedNote = note !== undefined ? sanitizeNote(note) : sanitizeNote(existing?.note);
+  const mergedEvents = events !== undefined ? sanitizeEvents(events) : sanitizeEvents(existing?.events);
   const entry = {
     id: existing?.id || id,
     savedAt: now,
     input: normalized
   };
   if (mergedNote) entry.note = mergedNote;
+  if (mergedEvents.length) entry.events = mergedEvents;
   const rest = existingIndex >= 0 ? list.filter((_, i) => i !== existingIndex) : list;
   return {
     saved: [entry, ...rest].slice(0, MAX_SAVED),
@@ -108,6 +136,45 @@ export function updateSavedNote(list, id, note) {
     if (item.id !== id) return item;
     const next = { id: item.id, savedAt: item.savedAt, input: item.input };
     if (clean) next.note = clean;
+    if (item.events?.length) next.events = item.events;
+    return next;
+  });
+}
+
+export function addChartEvent(list, input, event, { now = Date.now(), id = `ev-${now}` } = {}) {
+  const year = Number(event?.year);
+  const text = String(event?.text ?? '').trim().slice(0, MAX_EVENT_LENGTH);
+  const tag = EVENT_TAGS.includes(event?.tag) ? event.tag : '节点';
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) {
+    throw new Error('流年年份须在 1900 到 2100 之间。');
+  }
+  if (!text) {
+    throw new Error('请先写一句简短的实事说明。');
+  }
+  const ensured = upsertSaved(list, input, { now });
+  const currentEvents = ensured.item.events || [];
+  const nextEvents = sanitizeEvents([...currentEvents, { id, year, tag, text }]);
+  const saved = ensured.saved.map((item) => {
+    if (item.id !== ensured.item.id) return item;
+    const next = { id: item.id, savedAt: item.savedAt, input: item.input };
+    if (item.note) next.note = item.note;
+    if (nextEvents.length) next.events = nextEvents;
+    return next;
+  });
+  return {
+    saved,
+    item: saved.find((item) => item.id === ensured.item.id),
+    createdChart: !ensured.updated
+  };
+}
+
+export function removeChartEvent(list, chartId, eventId) {
+  return list.map((item) => {
+    if (item.id !== chartId) return item;
+    const rest = (item.events || []).filter((ev) => ev.id !== eventId);
+    const next = { id: item.id, savedAt: item.savedAt, input: item.input };
+    if (item.note) next.note = item.note;
+    if (rest.length) next.events = rest;
     return next;
   });
 }
@@ -170,6 +237,8 @@ export function importSavedPayload(existingList, jsonText) {
     };
     const note = sanitizeNote(newer.note || older.note);
     if (note) merged.note = note;
+    const mergedEvents = sanitizeEvents([...(older.events || []), ...(newer.events || [])]);
+    if (mergedEvents.length) merged.events = mergedEvents;
     bySignature.set(sig, merged);
     updated += 1;
   });

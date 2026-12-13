@@ -5,14 +5,18 @@ import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
 import { analyzePeriods } from './relations.js';
-import { analyzeLuckDetailed } from './zhenquan.js';
+import { analyzeLuckDetailed, evaluateLuckMatch, evaluateSpecialLuck } from './zhenquan.js';
 import {
+  EVENT_TAGS,
+  MAX_EVENT_LENGTH,
   MAX_NOTE_LENGTH,
   SAVED_KEY,
+  addChartEvent,
   chartSignature,
   exportSavedPayload,
   importSavedPayload,
   normalizeSavedList,
+  removeChartEvent,
   removeSaved,
   updateSavedNote,
   upsertSaved
@@ -444,7 +448,7 @@ function renderSaved() {
           onclick: () => openSaved(item)
         }, [
           h('strong', {}, item.input.name || '未命名'),
-          h('span', { class: 'saved-meta' }, formatSavedDate(item.input))
+          h('span', { class: 'saved-meta' }, `${formatSavedDate(item.input)}${item.events?.length ? ` · ${item.events.length}条实事` : ''}`)
         ]),
         h('div', { class: 'saved-item-actions' }, [
           h('button', {
@@ -630,6 +634,10 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
     labelParts.push(chart.sect === 1 ? '子初换日（次日日柱）' : '子正换日（当日日柱）');
   }
 
+  const savedEntry = currentSavedItem();
+  const chartEvents = savedEntry?.events || [];
+  const eventYears = new Set(chartEvents.map((ev) => ev.year));
+
   const copyBtn = h('button', {
     type: 'button',
     class: 'quiet btn-sm',
@@ -645,7 +653,8 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
         hour,
         summary,
         layers,
-        note: currentSavedItem()?.note || ''
+        note: savedEntry?.note || '',
+        events: chartEvents
       });
       const ok = await copyText(text);
       copyBtn.textContent = ok ? '已复制' : '复制失败';
@@ -728,7 +737,8 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
       item.detail,
       item.age + '岁',
       index === selection.year,
-      () => { selection = { ...selection, year: index, month: 0, day: 0, hour: 0 }; renderResult(); }
+      () => { selection = { ...selection, year: index, month: 0, day: 0, hour: 0 }; renderResult(); },
+      eventYears.has(item.year)
     ))),
     luckBlock('流月', year.months.map((item, index) => luckButton(
       (index === 11 ? '次年' : '') + dates[index].date + '起',
@@ -752,6 +762,7 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
       () => { selection = { ...selection, hour: index }; renderResult(); }
     ))),
     zhenquanSection(chart, layers, [dayun.detail, year.detail, month.detail]),
+    eventsSection(chart, year, savedEntry),
     h('details', { class: 'reference relations', 'data-section': 'relations' }, [
       h('summary', {}, '查看干支关系'),
       chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下不计时柱。'),
@@ -1127,10 +1138,148 @@ function luckBlock(title, buttons) {
   return h('div', { class: 'block' }, [h('h2', {}, title), h('div', { class: 'luck' }, buttons)]);
 }
 
-function luckButton(title, detail, sub, pressed, onclick) {
+function locateYearInChart(chart, targetYear) {
+  for (let dIdx = 0; dIdx < chart.dayun.length; dIdx++) {
+    const d = chart.dayun[dIdx];
+    const yIdx = (d.years || []).findIndex((y) => y.year === targetYear);
+    if (yIdx >= 0) {
+      return { dayunIndex: dIdx, yearIndex: yIdx, dayun: d, year: d.years[yIdx] };
+    }
+  }
+  return null;
+}
+
+function eventsSection(chart, currentYear, savedEntry) {
+  const events = savedEntry?.events || [];
+  const yearInput = h('input', {
+    type: 'number',
+    min: '1900',
+    max: '2100',
+    class: 'event-year-input',
+    'data-event-year': 'true'
+  });
+  yearInput.value = String(currentYear.year);
+
+  const tagSelect = h('select', { class: 'event-tag-select', 'data-event-tag': 'true' },
+    EVENT_TAGS.map((tag) => h('option', { value: tag }, tag))
+  );
+
+  const textInput = h('input', {
+    type: 'text',
+    maxlength: String(MAX_EVENT_LENGTH),
+    class: 'event-text-input',
+    placeholder: '简记当年实事，例如：换工作、升学、置业、家庭变动',
+    'data-event-text': 'true'
+  });
+
+  const feedback = h('p', { class: 'event-feedback', hidden: 'true' });
+
+  const handleAdd = () => {
+    if (!lastInput) return;
+    try {
+      const res = addChartEvent(saved, lastInput, {
+        year: Number(yearInput.value),
+        tag: tagSelect.value,
+        text: textInput.value
+      });
+      saved = res.saved;
+      persistSaved();
+      renderResult();
+      const box = app.querySelector('details[data-section="events"]');
+      if (box) box.open = true;
+    } catch (err) {
+      feedback.hidden = false;
+      feedback.textContent = err.message || '添加实事失败。';
+    }
+  };
+
+  textInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      handleAdd();
+    }
+  });
+
+  const rows = events.map((ev) => {
+    const loc = locateYearInChart(chart, ev.year);
+    const periodLabel = loc
+      ? `${loc.dayun.detail ? `大运 ${loc.dayun.ganZhi}` : '童限'} · 流年 ${loc.year.ganZhi}（${loc.year.age}岁）`
+      : '超出当前排盘大运年份范围';
+    const yearCues = [];
+    const dayunCues = [];
+    if (loc && chart.reading) {
+      yearCues.push(
+        ...evaluateLuckMatch(chart.reading, loc.year.detail, '流年'),
+        ...evaluateSpecialLuck(chart.reading.specialPattern, loc.year.detail, '流年')
+      );
+      dayunCues.push(
+        ...evaluateLuckMatch(chart.reading, loc.dayun.detail, '大运'),
+        ...evaluateSpecialLuck(chart.reading.specialPattern, loc.dayun.detail, '大运')
+      );
+    }
+    const cues = [...yearCues.slice(0, 2), ...dayunCues.slice(0, 2)];
+    return h('div', { class: 'event-item', 'data-event-year-item': String(ev.year) }, [
+      h('div', { class: 'event-item-head' }, [
+        h('div', { class: 'event-item-meta' }, [
+          h('strong', {}, `${ev.year}年`),
+          h('span', { class: `event-tag is-${ev.tag}` }, ev.tag),
+          h('span', { class: 'event-period' }, periodLabel)
+        ]),
+        h('div', { class: 'event-item-actions' }, [
+          loc ? h('button', {
+            type: 'button',
+            class: 'text-btn',
+            onclick: () => {
+              selection = { dayun: loc.dayunIndex, year: loc.yearIndex, month: 0, day: 0, hour: 0 };
+              renderResult();
+            }
+          }, '定位此年') : null,
+          savedEntry ? h('button', {
+            type: 'button',
+            class: 'text-btn is-danger',
+            onclick: () => {
+              saved = removeChartEvent(saved, savedEntry.id, ev.id);
+              persistSaved();
+              renderResult();
+              const box = app.querySelector('details[data-section="events"]');
+              if (box) box.open = true;
+            }
+          }, '删除') : null
+        ])
+      ]),
+      h('p', { class: 'event-item-text' }, ev.text),
+      cues.length ? h('ul', { class: 'zq-sublist event-cues' }, cues.map((line) => h('li', {}, line))) : null
+    ]);
+  });
+
+  return h('details', { class: 'reference events-box', 'data-section': 'events' }, [
+    h('summary', {}, events.length ? `实事节点复盘与定盘标注（已记 ${events.length} 条）` : '实事节点复盘与定盘标注'),
+    h('p', { class: 'note event-lead' }, '将过往真实节点挂在对应流年上，与《子平真诠》动态《取运》条款同屏对照；晚子时交界盘切盘后保留全部节点，方便反推定盘。记录保存在当前浏览器并随 JSON 一同备份。'),
+    h('div', { class: 'event-form' }, [
+      yearInput,
+      tagSelect,
+      textInput,
+      h('button', { type: 'button', class: 'btn-sm', 'data-event-add': 'true', onclick: handleAdd }, '记入复盘')
+    ]),
+    feedback,
+    events.length
+      ? h('div', { class: 'event-list' }, rows)
+      : h('p', { class: 'saved-empty' }, '尚未记录实事节点。可先选一个曾发生重要变动的流年，在上方记一句简述并对照取运条款。')
+  ]);
+}
+
+function luckButton(title, detail, sub, pressed, onclick, hasEvent = false) {
   const zhiGod = detail?.hide?.[0]?.god || '';
-  return h('button', { type: 'button', 'aria-pressed': pressed ? 'true' : 'false', onclick }, [
-    h('span', { class: 'luck-title' }, title),
+  return h('button', {
+    type: 'button',
+    class: hasEvent ? 'has-event' : '',
+    'aria-pressed': pressed ? 'true' : 'false',
+    onclick
+  }, [
+    h('span', { class: 'luck-title' }, [
+      title,
+      hasEvent ? h('i', { class: 'event-dot', title: '该流年已有实事复盘标注' }) : null
+    ]),
     detail
       ? h('span', { class: 'luck-gods' }, [
         h('span', { class: 'luck-pair' }, [h('b', {}, detail.gan), detail.ganGod]),
