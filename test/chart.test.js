@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildChart, defaultSelection, flowDays, flowHours, hourIndexFromClock, liveSolarClock, shiftClock, solarMonthDates } from '../src/chart.js';
+import { buildChart, defaultSelection, flowDays, flowHours, hourIndexFromClock, hourPosition, liveSolarClock, shiftClock, solarMonthDates } from '../src/chart.js';
 import { placeById } from '../src/places.js';
 
 const base = {
@@ -296,4 +296,54 @@ test('实时真太阳时按所选经度校正并准确识别晚子时交界', ()
   assert.equal(raw.corrected, false);
   assert.equal(raw.solarText, '2026-12-13 00:45:10');
   assert.equal(raw.isLateZi, false);
+});
+
+test('2027 年立春前后归属不同年月，巳时在交节当秒分开', () => {
+  const chart = buildChart({ ...base, year: 1990, month: 1, day: 27, hour: 8, minute: 30 });
+  function select(time) {
+    const s = defaultSelection(chart, Date.parse('2027-02-04T' + time + '+08:00'));
+    const year = chart.dayun[s.dayun].years[s.year];
+    const day = flowDays(year.year, s.month, chart.dayMaster)[s.day];
+    const hour = flowHours(day, chart.dayMaster)[s.hour];
+    return [year.ganZhi, year.months[s.month].ganZhi, hour.ganZhi, hour.range];
+  }
+  assert.deepEqual(select('09:46:17'), ['丙午', '辛丑', '己巳', '09:00:00–09:46:17']);
+  assert.deepEqual(select('09:46:18'), ['丁未', '壬寅', '己巳', '09:46:18–10:59:59']);
+  assert.deepEqual(select('11:00:00'), ['丁未', '壬寅', '庚午', '11:00–12:59']);
+  assert.deepEqual(select('00:05:00').slice(0, 2), ['丙午', '辛丑']);
+});
+
+test('十二次交节前后时段覆盖全天，无重叠、断档或错位', () => {
+  for (let month = 0; month < 12; month++) {
+    const previous = flowDays(month ? 2027 : 2026, (month + 11) % 12, '壬').at(-1);
+    const [first, next] = flowDays(2027, month, '壬');
+    assert.equal(previous.iso, first.iso);
+    const before = flowHours(previous, '壬');
+    const after = flowHours(first, '壬');
+    const all = before.concat(after);
+    assert.equal(all[0].startSecond, 0);
+    assert.equal(all.at(-1).endSecond, 86400);
+    assert.equal(after[0].start, solarMonthDates(2027)[month].exact.slice(11));
+    all.forEach((hour, i) => {
+      assert.ok(hour.startSecond < hour.endSecond);
+      if (i) assert.equal(hour.startSecond, all[i - 1].endSecond);
+    });
+    assert.equal(hourPosition(next, after[0].index), after[0].index);
+    assert.equal(hourPosition(first, 0), 0);
+    assert.equal(hourPosition(previous, 12), before.length - 1);
+  }
+});
+
+test('零点交节不生成空白流日，整时辰交节不生成空白流时', () => {
+  const dates = [{ exact: '2027-02-04 23:00:00' }, { exact: '2027-02-06 00:00:00' }];
+  const days = flowDays(2027, 0, '甲', dates);
+  assert.deepEqual(days.map(day => day.iso), ['2027-02-04', '2027-02-05']);
+  assert.deepEqual(flowHours(days[0], '甲').map(hour => hour.range), ['23:00–23:59']);
+  assert.equal(flowHours(days[1], '甲').length, 13);
+});
+
+test('时辰不详时五行只计三柱，不将正午估时计入', () => {
+  const chart = buildChart({ ...base, year: 1990, month: 1, day: 27, unknownHour: true });
+  const total = chart.pillars.slice(0, 3).reduce((n, pillar) => n + 1 + pillar.hide.length, 0);
+  assert.equal(chart.elements.reduce((n, item) => n + item.count, 0), total);
 });

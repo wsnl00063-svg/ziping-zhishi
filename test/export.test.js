@@ -124,3 +124,14 @@ test('晚子时交界盘导出纯文本注明换日模式并附对照盘四柱',
   assert.match(text, /晚子时交界：当前按子正换日（00:00 换日，当日日柱）推演/);
   assert.match(text, /交界对照盘（子初换日）：丙午 {2}庚子 {2}辛酉 {2}戊子（日主 辛金）/);
 });
+
+test('复制文本与所选交节时段、三会显示一致', () => {
+  const input = { gender: 'male', calendar: 'solar', year: 1990, month: 1, day: 27, hour: 8, minute: 30, longitude: null };
+  const before = makeExport(input, { now: Date.parse('2027-02-04T09:46:17+08:00') });
+  const after = makeExport(input, { now: Date.parse('2027-02-04T09:46:18+08:00') });
+  assert.match(before, /流月：辛丑.*[\s\S]*09:00:00–09:46:17/);
+  assert.match(after, /流月：壬寅.*[\s\S]*09:46:18–10:59:59/);
+  const summer = makeExport({ ...input, year: 1990, month: 5, day: 19 },
+    { now: Date.parse('2027-02-04T10:00:00+08:00') });
+  assert.match(summer.split('【干支关系】')[1], /流年 · 丁未：.*巳午未南方火局（三会）/);
+});

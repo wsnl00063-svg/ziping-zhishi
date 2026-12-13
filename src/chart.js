@@ -4,21 +4,8 @@ import { judgeChart } from './zhenquan.js';
 
 const JIE = ['立春', '惊蛰', '清明', '立夏', '芒种', '小暑', '立秋', '白露', '寒露', '立冬', '大雪', '小寒'];
 const ELEMENTS = ['木', '火', '土', '金', '水'];
-const HOUR_SLOTS = [
-  { name: '早子', range: '00:00–00:59', start: '00:00', sampleHour: 0 },
-  { name: '丑时', range: '01:00–02:59', start: '01:00', sampleHour: 1 },
-  { name: '寅时', range: '03:00–04:59', start: '03:00', sampleHour: 3 },
-  { name: '卯时', range: '05:00–06:59', start: '05:00', sampleHour: 5 },
-  { name: '辰时', range: '07:00–08:59', start: '07:00', sampleHour: 7 },
-  { name: '巳时', range: '09:00–10:59', start: '09:00', sampleHour: 9 },
-  { name: '午时', range: '11:00–12:59', start: '11:00', sampleHour: 11 },
-  { name: '未时', range: '13:00–14:59', start: '13:00', sampleHour: 13 },
-  { name: '申时', range: '15:00–16:59', start: '15:00', sampleHour: 15 },
-  { name: '酉时', range: '17:00–18:59', start: '17:00', sampleHour: 17 },
-  { name: '戌时', range: '19:00–20:59', start: '19:00', sampleHour: 19 },
-  { name: '亥时', range: '21:00–22:59', start: '21:00', sampleHour: 21 },
-  { name: '晚子', range: '23:00–23:59', start: '23:00', sampleHour: 23 }
-];
+const HOUR_NAMES = ['早子', '丑时', '寅时', '卯时', '辰时', '巳时', '午时', '未时', '申时', '酉时', '戌时', '亥时', '晚子'];
+const DAY_SECONDS = 86400;
 
 export function shiftClock(parts, deltaMinutes) {
   const utc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) + deltaMinutes * 60000;
@@ -268,7 +255,7 @@ export function buildChart(input) {
     taiYuan: civil.getTaiYuan(),
     taiXi: local.getTaiXi(),
     ...palaces(pillars[0].gan, pillars[1].zhi, pillars[3].zhi),
-    elements: elementCount(pillars),
+    elements: elementCount(input.unknownHour ? pillars.slice(0, 3) : pillars),
     pillars,
     reading,
     yun: {
@@ -294,7 +281,21 @@ function parseIsoDate(iso) {
   return Date.UTC(y, m - 1, d);
 }
 
-// 列出所选流月从入月交节到次节交节涵盖的全部公历流日。
+function secondOfDay(exact) {
+  const [h, m, s] = exact.slice(11).split(':').map(Number);
+  return h * 3600 + m * 60 + s;
+}
+
+function slotStart(index) {
+  return Math.max(0, 2 * index - 1) * 3600;
+}
+
+function timeLabel(second, precise) {
+  const time = pad(Math.floor(second / 3600)) + ':' + pad(Math.floor(second / 60) % 60);
+  return precise ? time + ':' + pad(second % 60) : time;
+}
+
+// 交节当秒归新月。所有区间含起点、不含终点，按北京时间计算。
 export function flowDays(year, monthIndex, dayGan, dates = solarMonthDates(year)) {
   const startInfo = dates[monthIndex];
   const endInfo = dates[monthIndex + 1];
@@ -309,16 +310,21 @@ export function flowDays(year, monthIndex, dayGan, dates = solarMonthDates(year)
     const m = dt.getUTCMonth() + 1;
     const d = dt.getUTCDate();
     const iso = `${y}-${pad(m)}-${pad(d)}`;
+    const startSecond = iso === startIso ? secondOfDay(startInfo.exact) : 0;
+    const endSecond = iso === endIso ? secondOfDay(endInfo.exact) : DAY_SECONDS;
+    if (startSecond >= endSecond) continue;
     const lunar = Solar.fromYmd(y, m, d).getLunar();
     const ganZhi = lunar.getDayInGanZhi();
     let jieNote = '';
-    if (iso === startIso) jieNote = `${startJie} ${startInfo.exact.slice(11, 16)}起`;
-    else if (iso === endIso) jieNote = `${endJie} ${endInfo.exact.slice(11, 16)}止`;
+    if (iso === startIso) jieNote = `${startJie} ${startInfo.exact.slice(11)}起`;
+    else if (iso === endIso) jieNote = `${endJie} ${endInfo.exact.slice(11)}前`;
     days.push({
       year: y,
       month: m,
       day: d,
       iso,
+      startSecond,
+      endSecond,
       date: `${m}月${d}日`,
       lunarDate: `${lunar.getMonthInChinese()}月${lunar.getDayInChinese()}`,
       ganZhi,
@@ -329,20 +335,36 @@ export function flowDays(year, monthIndex, dayGan, dates = solarMonthDates(year)
   return days;
 }
 
-// 列出所选流日按 sect=2（晚子时日柱仍算当天）划分的 13 个流时。
+// 同一个时辰可以跨节。保留它在本流月内的部分，时柱仍按原时辰计算。
 export function flowHours(dayInfo, dayGan) {
-  return HOUR_SLOTS.map((slot, index) => {
-    const eightChar = Solar.fromYmdHms(dayInfo.year, dayInfo.month, dayInfo.day, slot.sampleHour, 0, 0)
+  const hours = [];
+  for (const [index, name] of HOUR_NAMES.entries()) {
+    const from = slotStart(index);
+    const until = Math.min(slotStart(index + 1), DAY_SECONDS);
+    const startSecond = Math.max(from, dayInfo.startSecond ?? 0);
+    const endSecond = Math.min(until, dayInfo.endSecond ?? DAY_SECONDS);
+    if (startSecond >= endSecond) continue;
+    const precise = startSecond !== from || endSecond !== until;
+    const start = timeLabel(startSecond, precise);
+    const eightChar = Solar.fromYmdHms(dayInfo.year, dayInfo.month, dayInfo.day, from / 3600, 0, 0)
       .getLunar().getEightChar();
     eightChar.setSect(2);
     const ganZhi = eightChar.getTime();
-    return {
-      index,
-      ...slot,
+    hours.push({
+      index, name, start, startSecond, endSecond,
+      range: start + '–' + timeLabel(endSecond - 1, precise),
       ganZhi,
       detail: pillarFromGanZhi(ganZhi, dayGan)
-    };
-  });
+    });
+  }
+  return hours;
+}
+
+// 切换流日尽量保持同一时辰。首尾日只展示部分时辰，不能复用数组下标。
+export function hourPosition(day, slotIndex) {
+  const first = hourIndexFromClock(Math.floor(day.startSecond / 3600));
+  const last = hourIndexFromClock(Math.floor((day.endSecond - 1) / 3600));
+  return Math.min(last, Math.max(first, slotIndex)) - first;
 }
 
 // 用当前北京时间的精确节令定位，避免按公历元旦换流年、每次选到寅月。
@@ -363,7 +385,7 @@ export function defaultSelection(chart, now = Date.now()) {
   const todayIso = `${clock.year}-${pad(clock.month)}-${pad(clock.day)}`;
   const days = flowDays(solarYear, month, chart.dayMaster);
   const day = Math.max(0, days.findIndex((item) => item.iso === todayIso));
-  const hour = hourIndexFromClock(clock.hour);
+  const hour = hourPosition(days[day], hourIndexFromClock(clock.hour));
   return { dayun, year, month, day, hour };
 }
 

@@ -1,22 +1,9 @@
-import { CLASH, HE, element, hideOf, roots, tenGod } from './relations.js';
+import { CLASH, HE, PAIR, element, hideOf, roots, tenGod } from './relations.js';
 
 const POS_STEM = ['年干', '月干', '日干', '时干'];
 const POS_BRANCH = ['年支', '月支', '日支', '时支'];
 const KE = { 木: '土', 土: '水', 水: '火', 火: '金', 金: '木' };
 const SHENG = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' };
-const SAN_HUI = [
-  { name: '寅卯辰东方木局', branches: '寅卯辰', element: '木' },
-  { name: '巳午未南方火局', branches: '巳午未', element: '火' },
-  { name: '申酉戌西方金局', branches: '申酉戌', element: '金' },
-  { name: '亥子丑北方水局', branches: '亥子丑', element: '水' }
-];
-const SAN_HE_DETAIL = [
-  { name: '申子辰三合水局', branches: '申子辰', element: '水' },
-  { name: '亥卯未三合木局', branches: '亥卯未', element: '木' },
-  { name: '寅午戌三合火局', branches: '寅午戌', element: '火' },
-  { name: '巳酉丑三合金局', branches: '巳酉丑', element: '金' }
-];
-const PAIR = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
 const WEALTH = ['正财', '偏财'];
 const RESOURCE = ['正印', '偏印'];
 
@@ -357,9 +344,7 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
   const dayGan = pillars[2].gan;
   const monthZhi = pillars[1].zhi;
   const monthHidden = hideOf(monthZhi);
-  const natalBranches = pillars.map((p) => p.zhi);
   const natalStemGans = pillars.filter((_, i) => i !== 2).map((p) => p.gan);
-  const accBranches = [...natalBranches];
 
   return periodLayers.map((layer, idx) => {
     const detail = selectedDetails[idx];
@@ -388,20 +373,12 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
 
     const branchParts = [`${zhi}藏${hideOf(zhi).map((g) => g + tenGod(dayGan, g)).join('、')}`];
     const dayRoots = roots(dayGan, zhi);
-    if (dayRoots.length) branchParts.push(`含日主同气${dayRoots.join('、')}（添根）`);
+    if (dayRoots.length) branchParts.push(`${dayRoots.join('、')}与日主同属${element(dayGan)}`);
     if (CLASH[monthZhi] === zhi) branchParts.push(`冲月令提纲${monthZhi}`);
     if (PAIR[monthZhi] === zhi) branchParts.push(`与月令${monthZhi}六合`);
 
-    // 查是否补齐三会方局（《论喜忌干支有别》：专旺之方，其力最大）
-    const beforeSet = new Set(accBranches);
-    const newSanHui = !beforeSet.has(zhi)
-      ? SAN_HUI.filter((g) => g.branches.includes(zhi) && [...g.branches].every((b) => b === zhi || beforeSet.has(b)))
-      : [];
-    const newSanHe = !beforeSet.has(zhi)
-      ? SAN_HE_DETAIL.filter((g) => g.branches.includes(zhi) && [...g.branches].every((b) => b === zhi || beforeSet.has(b)))
-      : [];
-    if (newSanHui.length) branchParts.push(`补齐${newSanHui.map((g) => g.name).join('、')}（方局之力最重）`);
-    if (newSanHe.length) branchParts.push(`补齐${newSanHe.map((g) => g.name).join('、')}`);
+    const formations = layer.groups.filter((group) => group.kind !== '三刑');
+    if (formations.length) branchParts.push('补齐' + formations.map((g) => g.name).join('、'));
 
     // 《论行运成格变格》线索
     const transformNotes = [];
@@ -410,15 +387,15 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
     } else if (reading.usefulGod && monthHidden.includes(gan) && god !== reading.usefulGod && !['比肩', '劫财'].includes(god) && !natalStemGans.includes(gan)) {
       transformNotes.push(`变格线索：原局取${reading.pattern}，此层透出月令另一藏干${gan}${god}，须核是否变格及原局有无制护`);
     }
-    if (newSanHe.some((g) => g.branches.includes(monthZhi)) || newSanHui.some((g) => g.branches.includes(monthZhi))) {
-      const formed = [...newSanHui, ...newSanHe].filter((g) => g.branches.includes(monthZhi)).map((g) => g.name).join('、');
+    const monthGroups = formations.filter((g) => g.branches.includes(monthZhi));
+    if (monthGroups.length) {
+      const formed = monthGroups.map((g) => g.name).join('、');
       transformNotes.push(`成格/变格线索：此支会同月令${monthZhi}成${formed}，须核月令气势是否转化`);
     }
     if (CLASH[monthZhi] === zhi) {
       transformNotes.push(`提纲受冲：${zhi}冲月令${monthZhi}，须核原局与岁运有无会合解冲`);
     }
 
-    accBranches.push(zhi);
 
     return {
       label: layer.label,
@@ -428,8 +405,9 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
       transformNotes,
       headline: layer.headline,
       focus: layer.focus || '',
-      links: layer.links || [],
-      notes: layer.notes || []
+      // 三合、三会已在运支中列出，保留三刑及其他关系。
+      links: layer.links.filter((line) => !formations.some((g) => line === g.name)),
+      notes: layer.notes
     };
   });
 }

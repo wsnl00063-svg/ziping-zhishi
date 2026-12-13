@@ -62,13 +62,13 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
     `农历：${chart.lunarText}`,
     `年柱生肖：${chart.zodiac}｜日主：${chart.dayMaster}${chart.dayMasterElement}`,
     `节气（北京）：${chart.jie.prev} → ${chart.jie.next}`,
-    `起运（北京）：${yunText(chart)}`,
+    `起运（北京）：${yunText(chart)}${chart.unknownHour ? '（估）' : ''}`,
     '',
     `四柱：${fourPillars}`,
     ...chart.pillars.map((pillar, i) => formatPillarLine(pillar, i, chart.unknownHour)),
     '',
-    `五行统计：${elements}`,
-    `胎元：${chart.taiYuan}｜胎息：${chart.taiXi}｜命宫：${chart.mingGong}｜身宫：${chart.shenGong}`,
+    `五行统计${chart.unknownHour ? '（仅已知三柱）' : ''}：${elements}`,
+    `胎元：${chart.taiYuan}｜胎息：${chart.taiXi}｜命宫：${chart.unknownHour ? '不详' : chart.mingGong}｜身宫：${chart.unknownHour ? '不详' : chart.shenGong}`,
     `大运总览：${formatDayunOverview(chart.dayun)}`,
     '',
     '【当前所选岁运】',
@@ -97,6 +97,9 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
       `气候调候：${r.climate ? `${r.climate.season}令，${r.climate.foundText}` : '—'}`,
       `成败救应：${r.reasons.join('；')}`
     );
+    for (const layer of layers.slice(0, 3)) {
+      if (layer.focus) lines.push(`${layer.label} · ${layer.ganZhi}：${layer.focus}。`);
+    }
     const deep = [
       ...(r.purityNotes || []),
       ...(r.phaseGod?.warnings || []),
@@ -115,6 +118,8 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
   if (chart.unknownHour) {
     lines.push('（时辰不详，以下不计时柱）');
   }
+  const natalGroups = chart.reading?.evidence?.groups;
+  if (natalGroups?.length) lines.push('原局：' + natalGroups.map((group) => group.name).join('、'));
   layers.forEach((layer) => {
     const text = layer.facts.length ? layer.facts.join('；') : '—';
     lines.push(`${layer.label} · ${layer.ganZhi}：${text}`);
