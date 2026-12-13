@@ -510,9 +510,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .luck { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
 
 .luck button {
-  min-width: 120px;
+  min-width: 134px;
   flex-shrink: 0;
-  padding: 9px 12px;
+  padding: 9px 11px;
   background: #fff;
   color: var(--ink);
   border-color: var(--line);
@@ -530,7 +530,46 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   border-color: var(--cinnabar);
 }
 
-.luck small { display: block; opacity: 0.8; margin-top: 4px; font-size: 12px; }
+.luck-title {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.luck-gods {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.luck-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.luck-pair b {
+  font-family: "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.luck button[aria-pressed="true"] .luck-gods {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.luck button[aria-pressed="true"] .luck-pair b {
+  color: #fff;
+}
+
+.luck small { display: block; opacity: 0.78; margin-top: 3px; font-size: 11.5px; white-space: nowrap; }
 
 .block { margin-top: 18px; }
 

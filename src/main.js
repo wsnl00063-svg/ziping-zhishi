@@ -647,31 +647,36 @@ function renderResult() {
     ]),
     luckBlock('大运', chart.dayun.map((item, index) => luckButton(
       item.startYear === item.endYear ? item.startYear + '年' : item.startYear + '–' + item.endYear,
-      item.detail ? item.ganZhi + ' · ' + item.startAge + '岁起' : '未起运',
+      item.detail,
+      item.detail ? item.startAge + '岁起' : '未起运',
       index === selection.dayun,
       () => { selection = { dayun: index, year: 0, month: 0, day: 0, hour: 0 }; renderResult(); }
     ))),
     luckBlock('流年', dayun.years.map((item, index) => luckButton(
       item.year + '年',
-      item.ganZhi + ' · ' + item.age + '岁',
+      item.detail,
+      item.age + '岁',
       index === selection.year,
       () => { selection = { ...selection, year: index, month: 0, day: 0, hour: 0 }; renderResult(); }
     ))),
     luckBlock('流月', year.months.map((item, index) => luckButton(
       (index === 11 ? '次年' : '') + dates[index].date + '起',
-      item.name + ' · ' + item.ganZhi,
+      item.detail,
+      item.name,
       index === selection.month,
       () => { selection = { ...selection, month: index, day: 0, hour: 0 }; renderResult(); }
     ))),
     luckBlock('流日', days.map((item, index) => luckButton(
       item.date,
-      item.ganZhi + ' · ' + (item.jieNote || item.lunarDate),
+      item.detail,
+      item.jieNote || item.lunarDate,
       index === selection.day,
       () => { selection = { ...selection, day: index, hour: hourPosition(item, hour.index) }; renderResult(); }
     ))),
     luckBlock('流时', hours.map((item, index) => luckButton(
-      `${item.name} · ${item.start}`,
-      `${item.ganZhi} · ${item.detail.ganGod}`,
+      item.name,
+      item.detail,
+      item.start,
       index === selection.hour,
       () => { selection = { ...selection, hour: index }; renderResult(); }
     ))),
@@ -876,8 +881,18 @@ function luckBlock(title, buttons) {
   return h('div', { class: 'block' }, [h('h2', {}, title), h('div', { class: 'luck' }, buttons)]);
 }
 
-function luckButton(title, sub, pressed, onclick) {
-  return h('button', { type: 'button', 'aria-pressed': pressed ? 'true' : 'false', onclick }, [title, h('small', {}, sub)]);
+function luckButton(title, detail, sub, pressed, onclick) {
+  const zhiGod = detail?.hide?.[0]?.god || '';
+  return h('button', { type: 'button', 'aria-pressed': pressed ? 'true' : 'false', onclick }, [
+    h('span', { class: 'luck-title' }, title),
+    detail
+      ? h('span', { class: 'luck-gods' }, [
+        h('span', { class: 'luck-pair' }, [h('b', {}, detail.gan), detail.ganGod]),
+        h('span', { class: 'luck-pair' }, [h('b', {}, detail.zhi), zhiGod])
+      ])
+      : null,
+    sub ? h('small', {}, sub) : null
+  ]);
 }
 
 function readForm() {
