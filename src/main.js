@@ -1,5 +1,6 @@
 import { readingRows } from './structure.js';
-import { beijingNow, buildChart, defaultSelection, flowDays, flowHours, hourPosition, liveSolarClock, solarMonthDates } from './chart.js';
+import { beijingNow, buildChart, buildClassicChart, defaultSelection, flowDays, flowHours, hourPosition, liveSolarClock, solarMonthDates } from './chart.js';
+import { CLASSIC_CASES, CLASSIC_GROUPS } from './classics.js';
 import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
@@ -31,6 +32,8 @@ const now = beijingNow();
 let saved = readSaved();
 let lastChart = null;
 let lastInput = null;
+let activeClassic = null;
+let classicGroup = '全部';
 let activeSect = 2;
 let selection;
 let editingNoteId = null;
@@ -44,6 +47,7 @@ app.append(
   formView(),
   errorNode(),
   savedView(),
+  classicsView(),
   resultNode(),
   footer()
 );
@@ -173,6 +177,67 @@ function savedView() {
   ]);
 }
 
+function classicsView() {
+  return h('section', { class: 'classics-shell' }, [
+    h('details', { class: 'classics-drawer', 'data-classics-drawer': 'true' }, [
+      h('summary', {}, `研读《子平真诠》原著经典命例（${CLASSIC_CASES.length} 例）`),
+      h('p', { class: 'note classics-lead' }, '收录沈孝瞻原著各篇经典四柱（不虚构公历生辰），点击任意古例即可直接对照原著评语、48 篇格局核对与大运《取运》推演。'),
+      h('div', { class: 'classics-tabs', 'data-classics-tabs': 'true' }),
+      h('div', { class: 'classics-grid', 'data-classics-grid': 'true' })
+    ])
+  ]);
+}
+
+function renderClassics() {
+  const tabs = app.querySelector('[data-classics-tabs]');
+  const grid = app.querySelector('[data-classics-grid]');
+  if (!tabs || !grid) return;
+
+  tabs.replaceChildren(...CLASSIC_GROUPS.map((group) => h('button', {
+    type: 'button',
+    class: `classic-tab${classicGroup === group ? ' is-active' : ''}`,
+    'aria-pressed': classicGroup === group ? 'true' : 'false',
+    onclick: () => {
+      classicGroup = group;
+      renderClassics();
+    }
+  }, group)));
+
+  const items = classicGroup === '全部'
+    ? CLASSIC_CASES
+    : CLASSIC_CASES.filter((item) => item.chapter === classicGroup);
+
+  grid.replaceChildren(...items.map((item) => h('button', {
+    type: 'button',
+    class: `classic-card${activeClassic?.id === item.id ? ' is-active' : ''}`,
+    'data-classic-id': item.id,
+    onclick: () => openClassic(item)
+  }, [
+    h('div', { class: 'classic-card-head' }, [
+      h('strong', {}, item.title),
+      h('span', { class: 'classic-chapter' }, `《${item.chapter}》`)
+    ]),
+    h('div', { class: 'classic-pillars' }, item.pillars),
+    h('div', { class: 'classic-focus' }, item.focus)
+  ])));
+}
+
+function openClassic(example) {
+  activeClassic = example;
+  lastChart = buildClassicChart(example);
+  selection = defaultSelection(lastChart);
+  app.querySelector('[data-error]').hidden = true;
+  renderClassics();
+  renderResult({ autoOpenZhenquan: true });
+  app.querySelector('[data-result]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function exitClassic() {
+  activeClassic = null;
+  renderClassics();
+  submitForm();
+}
+
 function errorNode() {
   return h('p', { class: 'error', 'data-error': 'true', hidden: 'true' });
 }
@@ -193,6 +258,7 @@ function footer() {
 function submitForm({ preserveSelection = false } = {}) {
   const error = app.querySelector('[data-error]');
   try {
+    activeClassic = null;
     const input = readForm();
     let chart = buildChart(input);
     if (!chart.lateZiBoundary && activeSect !== 2) {
@@ -213,6 +279,7 @@ function submitForm({ preserveSelection = false } = {}) {
     }
     localStorage.setItem(LAST_KEY, JSON.stringify(input));
     error.hidden = true;
+    renderClassics();
     renderResult();
   } catch (err) {
     error.hidden = false;
@@ -530,9 +597,13 @@ async function copyText(text) {
   return ok;
 }
 
-function renderResult() {
+function renderResult({ autoOpenZhenquan = false } = {}) {
   const chart = lastChart;
   const root = app.querySelector('[data-result]');
+  if (chart.isClassic) {
+    renderClassicResult(chart, root, { autoOpenZhenquan });
+    return;
+  }
   const dayun = chart.dayun[selection.dayun];
   const year = dayun.years[selection.year];
   const month = year.months[selection.month];
@@ -708,6 +779,125 @@ function renderResult() {
   ].filter(Boolean));
   root.querySelectorAll('details').forEach((node) => { node.open = expanded.has(node.dataset.section); });
   // 流月列表在手机上需要横向滚动。只移动列表，不改变页面纵向位置。
+  root.querySelectorAll('.luck').forEach((list) => {
+    const active = list.querySelector('[aria-pressed="true"]');
+    if (active) list.scrollLeft = active.getBoundingClientRect().left - list.getBoundingClientRect().left
+      - (list.clientWidth - active.offsetWidth) / 2;
+  });
+  renderSaved();
+}
+
+function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
+  const example = chart.classic;
+  const dayun = chart.dayun[selection.dayun] || chart.dayun[0];
+  const layers = analyzePeriods(chart.pillars, [dayun.detail]);
+  const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), (node) => node.dataset.section));
+  if (autoOpenZhenquan) expanded.add('zhenquan');
+
+  const copyBtn = h('button', {
+    type: 'button',
+    class: 'quiet btn-sm',
+    'data-copy': 'true',
+    onclick: async () => {
+      const text = formatChartText({ chart, dayun, layers });
+      const ok = await copyText(text);
+      copyBtn.textContent = ok ? '已复制' : '复制失败';
+      clearTimeout(copyStatusTimer);
+      copyStatusTimer = setTimeout(() => {
+        copyBtn.textContent = '复制研学文本';
+      }, 1800);
+    }
+  }, '复制研学文本');
+
+  root.replaceChildren(...[
+    h('div', { class: 'result-bar' }, [
+      h('span', { class: 'result-caption' }, `原著研学 · 《${example.chapter}》 · ${example.title}（${chart.gender}）`),
+      h('div', { class: 'result-bar-actions' }, [
+        copyBtn,
+        h('button', { type: 'button', class: 'quiet btn-sm', 'data-exit-classic': 'true', onclick: exitClassic }, '返回个人排盘')
+      ])
+    ]),
+    h('section', { class: 'classic-banner', 'data-classic-banner': 'true' }, [
+      h('div', { class: 'classic-banner-head' }, [
+        h('strong', {}, `《${example.chapter}》 · ${example.title}`),
+        h('span', { class: 'classic-banner-meta' }, `${chart.gender}命 · 大运${chart.yun.forward ? '顺行' : '逆行'} · 古例无公历生辰，专核原局与大运取运`)
+      ]),
+      h('blockquote', { class: 'classic-quote' }, example.quote),
+      h('p', { class: 'classic-note' }, `核对看点：${example.focus}`)
+    ]),
+    h('div', { class: 'birth-line' }, chart.pillars.map((pillar, i) => h('div', {}, [
+      h('span', {}, ['年柱', '月柱', '日柱', '时柱'][i]),
+      h('b', {}, pillar.ganZhi)
+    ]))),
+    h('section', { class: 'periods', 'aria-live': 'polite' }, [
+      h('div', { class: 'period-line is-classic' }, [
+        h('div', {}, [
+          h('span', {}, '所选大运'),
+          h('b', {}, dayun.ganZhi),
+          h('small', {}, `${dayun.stepLabel} · ${chart.yun.forward ? '顺行' : '逆行'}`)
+        ]),
+        h('div', {}, [
+          h('span', {}, '日主'),
+          h('b', {}, `${chart.dayMaster}${chart.dayMasterElement}`),
+          h('small', {}, `月令 ${chart.pillars[1].zhi}`)
+        ]),
+        h('div', {}, [
+          h('span', {}, '格局初核'),
+          h('b', {}, chart.reading.pattern),
+          h('small', {}, chart.reading.subPattern?.label || chart.reading.specialPattern?.label || chart.reading.status)
+        ])
+      ])
+    ]),
+    h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
+      h('summary', {}, '查看完整四柱与藏干五行'),
+      h('div', { class: 'pillars' }, chart.pillars.map((pillar) => pillarCard(pillar))),
+      h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
+        item.name,
+        h('b', {}, String(item.count)),
+        h('div', { class: 'bar' }, [h('i', { style: `width:${Math.min(100, item.count * 12)}%` })])
+      ]))),
+      h('div', { class: 'extra' }, [
+        fact('胎元', chart.taiYuan),
+        fact('胎息', chart.taiXi),
+        fact('命宫', chart.mingGong),
+        fact('身宫', chart.shenGong)
+      ])
+    ]),
+    h('div', { class: 'period-nav' }, [
+      h('h2', {}, `选择大运（${chart.yun.forward ? '顺排' : '逆排'} 8 步对照《取运》）`),
+      h('button', { type: 'button', class: 'quiet', onclick: () => {
+        selection = defaultSelection(chart);
+        renderResult();
+      } }, '回到第1运')
+    ]),
+    luckBlock('大运', chart.dayun.map((item, index) => luckButton(
+      item.stepLabel,
+      item.detail,
+      chart.yun.forward ? '顺行' : '逆行',
+      index === selection.dayun,
+      () => { selection = { ...selection, dayun: index }; renderResult(); }
+    ))),
+    zhenquanSection(chart, layers, [dayun.detail]),
+    h('details', { class: 'reference relations', 'data-section': 'relations' }, [
+      h('summary', {}, '查看干支关系'),
+      chart.reading.evidence.groups.length > 0 && h('div', { class: 'relation' }, [
+        h('strong', {}, '原局'),
+        h('div', {}, chart.reading.evidence.groups.map((group) => group.name).join('、'))
+      ]),
+      ...layers.map((layer) => h('div', { class: 'relation' }, [
+        h('strong', {}, layer.label + ' · ' + layer.ganZhi),
+        h('div', {}, layer.facts.length ? layer.facts.map((line) => h('div', {}, line)) : '—')
+      ]))
+    ]),
+    h('details', { class: 'reference', 'data-section': 'cards' }, [
+      h('summary', {}, '查看所选大运详情'),
+      h('div', { class: 'flow-cards' }, [
+        flowCard('大运', dayun.detail, `${dayun.stepLabel} ${dayun.ganZhi}`)
+      ])
+    ])
+  ].filter(Boolean));
+
+  root.querySelectorAll('details').forEach((node) => { node.open = expanded.has(node.dataset.section); });
   root.querySelectorAll('.luck').forEach((list) => {
     const active = list.querySelector('[aria-pressed="true"]');
     if (active) list.scrollLeft = active.getBoundingClientRect().left - list.getBoundingClientRect().left

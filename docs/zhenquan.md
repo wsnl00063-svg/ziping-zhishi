@@ -68,4 +68,4 @@
 
 ## 回归验证与页面显示
 
-运行 `npm test` 和 `npm run build`。原书命例与隔离构造例均纳入 `test/zhenquan.test.js` 回归测试。页面默认仅展示四柱与五栏岁运；展开“查看《子平真诠》格局与行运核对”可查上述全部原著证据，展开“查看干支关系”可查纯干支对照。
+运行 `npm test` 和 `npm run build`。原书命例与隔离构造例均纳入 `test/zhenquan.test.js`、`test/structure.test.js`、`test/subpattern.test.js`、`test/advanced.test.js` 与 `test/classics.test.js`（收录 26 个原著正文经典四柱古例，页面提供“研读《子平真诠》原著经典命例”一键对照入口，不虚构公历生辰，直接按顺逆排 8 步大运核对《取运》）。页面默认仅展示四柱与五栏岁运；展开“查看《子平真诠》格局与行运核对”可查上述全部原著证据，展开“查看干支关系”可查纯干支对照。

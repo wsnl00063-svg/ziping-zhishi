@@ -370,6 +370,9 @@ export function hourPosition(day, slotIndex) {
 // 用当前北京时间的精确节令定位，避免按公历元旦换流年、每次选到寅月。
 // 超出这张盘的年份范围时沿用首个正式大运的起点。
 export function defaultSelection(chart, now = Date.now()) {
+  if (chart.isClassic) {
+    return { dayun: 0, year: 0, month: 0, day: 0, hour: 0 };
+  }
   const clock = beijingNow(now);
   const lunar = Solar.fromYmdHms(clock.year, clock.month, clock.day, clock.hour, clock.minute,
     new Date(now).getUTCSeconds()).getLunar();
@@ -397,4 +400,63 @@ export function solarMonthDates(year) {
     const solar = table[name];
     return { date: solar.getMonth() + '月' + solar.getDay() + '日', exact: solar.toYmdHms() };
   });
+}
+
+// 依据原著四柱直接构建研学盘（不虚构公历生辰，顺逆排 8 步标准大运供《取运》对照）
+export function buildClassicChart(example) {
+  const parts = String(example.pillars || '').trim().split(/\s+/);
+  if (parts.length !== 4 || parts.some((gz) => !LunarUtil.JIA_ZI.includes(gz))) {
+    throw new Error('原著四柱干支格式无效：' + example.pillars);
+  }
+  const dayGan = parts[2][0];
+  const keys = ['year', 'month', 'day', 'time'];
+  const pillars = parts.map((ganZhi, i) => {
+    const pillar = pillarFromGanZhi(ganZhi, dayGan);
+    if (i === 2) pillar.ganGod = '日主';
+    return { key: keys[i], ...pillar };
+  });
+  const reading = judgeChart(pillars);
+  const yearGanIdx = LunarUtil.GAN.indexOf(pillars[0].gan);
+  const yearYang = yearGanIdx % 2 === 1;
+  const isMale = example.gender !== 'female';
+  const forward = (yearYang && isMale) || (!yearYang && !isMale);
+  const monthIdx = LunarUtil.JIA_ZI.indexOf(parts[1]);
+  const dayun = Array.from({ length: 8 }, (_, i) => {
+    const step = i + 1;
+    const gz = LunarUtil.JIA_ZI[(monthIdx + (forward ? step : -step) + 60) % 60];
+    return {
+      index: step,
+      stepLabel: `第${step}运`,
+      ganZhi: gz,
+      detail: pillarFromGanZhi(gz, dayGan),
+      years: []
+    };
+  });
+
+  const ganIndex = (g) => LunarUtil.GAN.indexOf(g) - 1;
+  const zhiIndex = (z) => LunarUtil.ZHI.indexOf(z) - 1;
+  const taiYuan = LunarUtil.GAN[((ganIndex(pillars[1].gan) + 1) % 10) + 1]
+    + LunarUtil.ZHI[((zhiIndex(pillars[1].zhi) + 3) % 12) + 1];
+  const taiXi = LunarUtil.GAN[((ganIndex(pillars[2].gan) + 5) % 10) + 1]
+    + LunarUtil.ZHI[((13 - zhiIndex(pillars[2].zhi)) % 12) + 1];
+
+  return {
+    isClassic: true,
+    classic: example,
+    name: example.title,
+    gender: isMale ? '男' : '女',
+    unknownHour: false,
+    lateZiBoundary: false,
+    dayMaster: dayGan,
+    dayMasterElement: LunarUtil.WU_XING_GAN[dayGan],
+    zodiac: LunarUtil.SHENGXIAO[LunarUtil.ZHI.indexOf(pillars[0].zhi)],
+    taiYuan,
+    taiXi,
+    ...palaces(pillars[0].gan, pillars[1].zhi, pillars[3].zhi),
+    elements: elementCount(pillars),
+    pillars,
+    reading,
+    yun: { forward },
+    dayun
+  };
 }

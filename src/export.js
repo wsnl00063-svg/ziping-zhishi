@@ -34,58 +34,80 @@ function formatDayunOverview(dayunList) {
   }).join(' / ');
 }
 
-export function formatChartText({ chart, altChart = null, dayun, year, month, day = null, hour = null, summary, layers, note = '' }) {
-  const clockLabel = `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`;
-  const localLabel = chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）';
+export function formatChartText({ chart, altChart = null, dayun, year = null, month = null, day = null, hour = null, summary = null, layers, note = '' }) {
   const fourPillars = chart.pillars
     .map((pillar, i) => (i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi))
     .join('  ');
   const elements = chart.elements.map((item) => `${item.name}${item.count}`).join('  ');
 
-  const lines = [
-    '【四柱排盘】',
-    `盘主：${chart.name || '未命名'}（${chart.gender}）`
-  ];
-  if (note) lines.push(`备注：${note}`);
-  lines.push(
-    `钟表时间（北京）：${clockLabel}`,
-    `${localLabel}：${chart.correctedText}`,
-    `时间校正：${correctionText(chart)}`
-  );
-  if (chart.lateZiBoundary) {
-    const modeLabel = chart.sect === 1 ? '子初换日（23:00 换日，次日日柱）' : '子正换日（00:00 换日，当日日柱）';
-    lines.push(`晚子时交界：当前按${modeLabel}推演`);
-    if (altChart) {
-      const altMode = altChart.sect === 1 ? '子初换日' : '子正换日';
-      const altFour = altChart.pillars.map((pillar) => pillar.ganZhi).join('  ');
-      lines.push(`交界对照盘（${altMode}）：${altFour}（日主 ${altChart.dayMaster}${altChart.dayMasterElement}）`);
+  const lines = [];
+  if (chart.isClassic) {
+    const ex = chart.classic;
+    lines.push(
+      '【《子平真诠》原著命例研学】',
+      `出处：《${ex.chapter}》 · ${ex.title}（${chart.gender}）`,
+      `原著摘录：${ex.quote}`,
+      `核对看点：${ex.focus}`,
+      `日主：${chart.dayMaster}${chart.dayMasterElement}｜大运：${chart.yun.forward ? '顺行' : '逆行'}（古例无公历生辰，专核原局与大运取运）`,
+      '',
+      `四柱：${fourPillars}`,
+      ...chart.pillars.map((pillar, i) => formatPillarLine(pillar, i, false)),
+      '',
+      `五行统计：${elements}`,
+      `胎元：${chart.taiYuan}｜胎息：${chart.taiXi}｜命宫：${chart.mingGong}｜身宫：${chart.shenGong}`,
+      `大运序列：${chart.dayun.map((item) => `${item.stepLabel}${item.ganZhi}`).join(' / ')}`,
+      '',
+      `【当前所选大运】`,
+      `大运：${dayun.stepLabel} · ${dayun.ganZhi}`
+    );
+  } else {
+    const clockLabel = `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`;
+    const localLabel = chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）';
+    lines.push(
+      '【四柱排盘】',
+      `盘主：${chart.name || '未命名'}（${chart.gender}）`
+    );
+    if (note) lines.push(`备注：${note}`);
+    lines.push(
+      `钟表时间（北京）：${clockLabel}`,
+      `${localLabel}：${chart.correctedText}`,
+      `时间校正：${correctionText(chart)}`
+    );
+    if (chart.lateZiBoundary) {
+      const modeLabel = chart.sect === 1 ? '子初换日（23:00 换日，次日日柱）' : '子正换日（00:00 换日，当日日柱）';
+      lines.push(`晚子时交界：当前按${modeLabel}推演`);
+      if (altChart) {
+        const altMode = altChart.sect === 1 ? '子初换日' : '子正换日';
+        const altFour = altChart.pillars.map((pillar) => pillar.ganZhi).join('  ');
+        lines.push(`交界对照盘（${altMode}）：${altFour}（日主 ${altChart.dayMaster}${altChart.dayMasterElement}）`);
+      }
     }
-  }
-  lines.push(
-    `公历：${chart.solarText}`,
-    `农历：${chart.lunarText}`,
-    `年柱生肖：${chart.zodiac}｜日主：${chart.dayMaster}${chart.dayMasterElement}`,
-    `节气（北京）：${chart.jie.prev} → ${chart.jie.next}`,
-    `起运（北京）：${yunText(chart)}${chart.unknownHour ? '（估）' : ''}`,
-    '',
-    `四柱：${fourPillars}`,
-    ...chart.pillars.map((pillar, i) => formatPillarLine(pillar, i, chart.unknownHour)),
-    '',
-    `五行统计${chart.unknownHour ? '（仅已知三柱）' : ''}：${elements}`,
-    `胎元：${chart.taiYuan}｜胎息：${chart.taiXi}｜命宫：${chart.unknownHour ? '不详' : chart.mingGong}｜身宫：${chart.unknownHour ? '不详' : chart.shenGong}`,
-    `大运总览：${formatDayunOverview(chart.dayun)}`,
-    '',
-    '【当前所选岁运】',
-    `大运：${dayun.detail ? dayun.ganZhi : '未起运'}（${summary.periods[0].date}）`,
-    `流年：${year.ganZhi}（${year.year}年，${year.age}岁）`,
-    `流月：${month.ganZhi}（${month.name}起，${summary.range}）`,
-    `流月起止（北京）：${summary.exact}`
-  );
-  if (day) {
-    lines.push(`流日：${day.ganZhi}（${day.iso}，农历${day.lunarDate}${day.jieNote ? `，${day.jieNote}` : ''}）`);
-  }
-  if (hour) {
-    lines.push(`流时：${hour.ganZhi}（${hour.name} ${hour.range}）`);
+    lines.push(
+      `公历：${chart.solarText}`,
+      `农历：${chart.lunarText}`,
+      `年柱生肖：${chart.zodiac}｜日主：${chart.dayMaster}${chart.dayMasterElement}`,
+      `节气（北京）：${chart.jie.prev} → ${chart.jie.next}`,
+      `起运（北京）：${yunText(chart)}${chart.unknownHour ? '（估）' : ''}`,
+      '',
+      `四柱：${fourPillars}`,
+      ...chart.pillars.map((pillar, i) => formatPillarLine(pillar, i, chart.unknownHour)),
+      '',
+      `五行统计${chart.unknownHour ? '（仅已知三柱）' : ''}：${elements}`,
+      `胎元：${chart.taiYuan}｜胎息：${chart.taiXi}｜命宫：${chart.unknownHour ? '不详' : chart.mingGong}｜身宫：${chart.unknownHour ? '不详' : chart.shenGong}`,
+      `大运总览：${formatDayunOverview(chart.dayun)}`,
+      '',
+      '【当前所选岁运】',
+      `大运：${dayun.detail ? dayun.ganZhi : '未起运'}（${summary.periods[0].date}）`,
+      `流年：${year.ganZhi}（${year.year}年，${year.age}岁）`,
+      `流月：${month.ganZhi}（${month.name}起，${summary.range}）`,
+      `流月起止（北京）：${summary.exact}`
+    );
+    if (day) {
+      lines.push(`流日：${day.ganZhi}（${day.iso}，农历${day.lunarDate}${day.jieNote ? `，${day.jieNote}` : ''}）`);
+    }
+    if (hour) {
+      lines.push(`流时：${hour.ganZhi}（${hour.name} ${hour.range}）`);
+    }
   }
   if (chart.reading) {
     const r = chart.reading;
@@ -123,9 +145,9 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
     if (deep.length) lines.push(`原局细核：${deep.join('；')}`);
     if (r.subPattern) {
       const luckChecks = [
-        ...evaluateLuckMatch(r, dayun.detail, '大运'),
-        ...evaluateLuckMatch(r, year.detail, '流年'),
-        ...evaluateLuckMatch(r, month.detail, '流月')
+        ...evaluateLuckMatch(r, dayun?.detail, '大运'),
+        ...evaluateLuckMatch(r, year?.detail, '流年'),
+        ...evaluateLuckMatch(r, month?.detail, '流月')
       ];
       if (luckChecks.length) {
         lines.push(`依格取运（《${r.subPattern.chapter}》 · ${r.subPattern.label}）：${luckChecks.join('；')}`);
@@ -133,9 +155,9 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
     }
     if (r.specialPattern) {
       const specialChecks = [
-        ...evaluateSpecialLuck(r.specialPattern, dayun.detail, '大运'),
-        ...evaluateSpecialLuck(r.specialPattern, year.detail, '流年'),
-        ...evaluateSpecialLuck(r.specialPattern, month.detail, '流月')
+        ...evaluateSpecialLuck(r.specialPattern, dayun?.detail, '大运'),
+        ...evaluateSpecialLuck(r.specialPattern, year?.detail, '流年'),
+        ...evaluateSpecialLuck(r.specialPattern, month?.detail, '流月')
       ];
       if (specialChecks.length) {
         lines.push(`杂格取运（《论杂格取运》 · ${r.specialPattern.label}）：${specialChecks.join('；')}`);
