@@ -111,12 +111,22 @@ export function assessStrength(pillars) {
 
 // 格局用神指从月令取出的主线，和判断日主需要哪种扶助分开。
 export function usePath(reading, strength) {
-  const { usefulGod: god, evidence } = reading;
+  const { usefulGod: god, evidence, subPattern } = reading;
   const stems = evidence.stems;
   const has = name => stems.some(s => s.god === name);
   const count = name => stems.filter(s => s.god === name).length;
+  const hasSeal = stems.some(s => seal(s.god));
+  const hasWealth = stems.some(s => wealth(s.god));
+  const hasPeer = stems.some(s => peer(s.god));
   const weak = strength.verdict === '偏弱';
   const support = '先看' + strength.source + '能否生' + strength.self + '，再看' + strength.self + '有没有根。';
+  const separated = (aPred, bPred) => {
+    const left = stems.filter(aPred);
+    const right = stems.filter(bPred);
+    if (!left.length || !right.length) return false;
+    return left.every(a => right.every(b => Math.abs(a.index - b.index) >= 2));
+  };
+
   if (reading.primaryNote) return reading.primaryNote;
   if (reading.conflict && (!wealth(god) || reading.conflict.type === 'competing')) return reading.conflict.text;
   if (!god) {
@@ -125,10 +135,38 @@ export function usePath(reading, strength) {
     if (reading.pattern === '杂气月') return '月支藏了几种五行，现有条件还不能确定取哪一种。';
     return '月支与日主同类，其他天干没有明确的财、官、七杀或食神可取。';
   }
+
+  // 一、建禄格 / 月劫格（《论建禄月劫》另取外透财官杀食，单列核对）
+  if (reading.pattern === '建禄格' || reading.pattern === '月劫格') {
+    const subId = subPattern?.id;
+    if (subId === 'lujie_guansha') return '禄劫官杀并透，先看去留取清（合杀留官或制杀），不可官杀混论。';
+    if (subId === 'lujie_guan_yin') return '禄劫用官佩印，印能护官制伤；若身强官轻，还要看财星能否助官。';
+    if (subId === 'lujie_guan_cai') return '禄劫用官逢财相生，先核财官根气及是否受伤官、七杀干扰。';
+    if (subId === 'lujie_guan') {
+      if (has('伤官')) return '禄劫用官而见伤官，先看有无印星制伤或他干合伤护官。';
+      return '禄劫另取正官，先看财印配合与官星有无根气。';
+    }
+    if (subId === 'lujie_cai_sha') return '禄劫用财带杀，先看七杀能否被合住或受食神制伏，以防财反党杀。';
+    if (subId === 'lujie_cai_shishang') return '禄劫用财兼透食伤，以食伤化劫生财，不宜再露正官犯伤。';
+    if (subId === 'lujie_cai') return '禄劫另取财星，月令比劫旺，须核食伤化劫或官星制劫的条件。';
+    if (subId === 'lujie_sha_shi') return '禄劫用杀透食神，以食制杀，须比较杀与食神轻重，防偏印夺食。';
+    if (subId === 'lujie_sha') return '禄劫另取七杀，先看有无食神制杀或印星化杀。';
+    if (subId === 'lujie_shishang') return '禄劫另取食伤泄秀，须看能否生财，并防正官相犯或印重夺食。';
+  }
+
+  // 二、阳刃格（《论阳刃》）
   if (reading.pattern === '阳刃格') {
     if (!stems.some(s => officer(s.god))) return '天干未见正官或七杀，缺少制约阳刃的条件。';
-    return has('伤官') ? '官杀可以制刃，伤官却会克制官星，需要再看印星。' : '先看官杀能否制刃，再看财印怎样配合。';
+    if (has('正官') && has('七杀')) return '阳刃官杀并出，先查能否去留取清，并核印星或制伏条件。';
+    if (has('正官')) {
+      if (has('伤官')) return '阳刃用官而见伤官克官，先看重印能否制伤护官。';
+      return '阳刃用官，先核财印能否护官，以及官星根气是否受合伤。';
+    }
+    if (has('伤官')) return '阳刃用杀而带伤官，须比较杀与阳刃、伤官轻重，并查印星配合。';
+    return '阳刃用杀，须比较杀与阳刃轻重，兼查财印配合与制化条件。';
   }
+
+  // 三、财格（《论财》）
   if (wealth(god)) {
     if (has('七杀')) {
       const path = has('食神') ? '食神能制杀，也会生财，财又能生杀。' : '财能生杀，先查七杀有无制约。';
@@ -141,32 +179,107 @@ export function usePath(reading, strength) {
       return hurt.map(s => s.label + s.gan).join('、') + '都属' + material + '，' + material + '又生' + asset + '。' +
         (weak ? '财星有来源，日主更需要' + strength.source + '和' + strength.self + '的支持。' : '伤官不止一处，不能直接照搬一位伤官化劫的例子。');
     }
-    if (has('食神') && stems.some(s => seal(s.god))) {
-      const separated = stems.filter(s => s.god === '食神').every(food =>
+    if (has('食神') && hasSeal) {
+      const far = stems.filter(s => s.god === '食神').every(food =>
         stems.filter(s => seal(s.god)).every(resource => Math.abs(food.index - resource.index) === 3));
-      return separated ? '食神和印分在年、时两端，中间隔着两干，不能直接判印克食神。'
+      return far ? '食神和印分在年、时两端，中间隔着两干，不能直接判印克食神。'
         : '食神生财，印又能克食神，要看二者是否相碍。';
     }
     if (has('正官') && !has('伤官')) return '财能生官。' + (weak ? support : '还要看官星有没有受伤。');
     if (has('食神') && !has('正官')) return '食神可以生财。' + (weak ? support :
-      strength.verdict === '偏强' && stems.some(s => peer(s.god)) ? '日主有根，又有同类帮身，符合财用食生的主要条件。' : '还要看日主能否承担这份消耗。');
-    if (has('伤官') && stems.some(s => peer(s.god))) return strength.verdict === '偏强'
+      strength.verdict === '偏强' && hasPeer ? '日主有根，又有同类帮身，符合财用食生的主要条件。' : '还要看日主能否承担这份消耗。');
+    if (has('伤官') && hasPeer) return strength.verdict === '偏强'
       ? '日主有根，另有比劫，伤官只透一位。还要看财是否偏轻。'
       : '有一位伤官和比劫，还要确认财轻、比劫强这两个条件。';
-    if (stems.some(s => seal(s.god))) return '财与印同时出现，先看两者是否紧贴、财能否克印。';
+    if (hasSeal) return '财与印同时出现，先看两者是否紧贴、财能否克印。';
     if (weak) return support;
+    return '按月支取财，还要看日主能否承担。';
   }
-  if (god === '正官' && has('七杀')) return '正官、七杀同时出现，先看七杀能否被合住或制住。';
-  if (god === '正官' && has('伤官')) return stems.some(s => seal(s.god))
-    ? '伤官克官，印能制伤，先看印有没有根。' : '伤官克官，先看有没有其他天干合住伤官。';
-  if (god === '七杀' && has('食神')) return '食神制杀，先看财是否生杀、印是否克食。';
-  if (seal(god) && stems.some(s => wealth(s.god))) return '财能克印，先看比劫能否护印。';
-  if (weak) return support;
-  if (god === '正官') return '先看有没有财星生官，或印星护官。';
-  if (god === '七杀') return '先看有没有食神制杀，或印星化杀。';
-  if (output(god)) return '先看能否生财，再看有没有印星克制' + god + '。';
-  if (seal(god)) return '先看印能否生身，再看有没有官杀生印。';
-  return '按月支取财，还要看日主能否承担。';
+
+  // 四、正官格（《论正官》）
+  if (god === '正官') {
+    if (has('七杀')) return '正官、七杀同时出现，先看七杀能否被合住或制住以留清官星。';
+    if (has('伤官')) {
+      return hasSeal
+        ? '伤官克官，印能制伤，先看印有没有根，且忌财星紧贴破印。'
+        : '伤官克官，天干未见印星，先看有没有其他天干合住伤官或财星在后通关。';
+    }
+    if (hasWealth && hasSeal) {
+      return separated(s => wealth(s.god), s => seal(s.god))
+        ? '正官兼见财印且财印相隔，两不相碍。' + (weak ? support : '还要核日主强弱与官星轻重。')
+        : '正官兼见财印且位置紧贴，先看财是否克印相碍。';
+    }
+    if (hasWealth) return '正官用财相生，忌伤食破官。' + (weak ? support : '还要核官星是否受合或暗伤。');
+    if (hasSeal) return '正官佩印护官，伤食不甚为忌；须核印星根气及身印轻重。';
+    return weak ? '官星未见财印相配。' + support : '先看有没有财星生官，或印星护官。';
+  }
+
+  // 五、印绶格（《论印绶》）
+  if (seal(god)) {
+    if (has('正官') && has('七杀')) return '印格官杀竞透，虽印可化生，仍须辨去留取清，且忌财星破印。';
+    if (has('七杀') && (has('食神') || has('伤官'))) return '印格用杀兼透食伤，印能化杀、食伤能制杀，忌财星破印党杀或正官混杂。';
+    if (has('七杀')) return '印用七杀化杀生身，忌财星破印党杀；还要核印星根气与杀印轻重。';
+    if (has('正官') && (has('食神') || has('伤官'))) return '印格用官兼透食伤，先看印星能否制伤护官，及官与食伤是否相隔。';
+    if (has('正官')) {
+      return hasWealth
+        ? '印格用官又见财星，须辨印重用财生官抑或贪财坏印。'
+        : '官印相生，先核印与日主强弱，以及财星是否坏印。';
+    }
+    if (hasWealth) return '财能克印，先看财星有无根气、比劫能否护印，或他干能否合财存印。';
+    if (has('食神') || has('伤官')) return '印格见食伤，须核日主与印星是否均旺，方能论印用食伤泄秀；不宜再见正官。';
+    return weak ? support : '先看印能否生身，再看有没有官杀生印或身印两旺配食伤。';
+  }
+
+  // 六、食神格（《论食神》）
+  if (god === '食神') {
+    if (has('偏印') && hasWealth) return '食神遇偏印夺食，另透财星制枭护食；须核财枭先后位置与根气，不宜再见官杀。';
+    if (has('七杀') && hasSeal) return '食神兼见七杀与印星，近于弃食就杀配印；须核印星有根，忌财星坏印党杀。';
+    if (has('七杀') && !hasWealth) return '食神带杀而无财，以食制杀；须比较食神与七杀轻重，兼防偏印夺食。';
+    if (hasWealth && has('七杀')) return '食神生财兼见七杀，财可党杀，须核制杀与泄财轻重。';
+    if (hasWealth) return '食神生财，忌偏印夺食、不宜见官杀。' + (weak ? support : '还要看日主能否承担财食泄耗。');
+    if (has('偏印')) return '偏印透出夺食，天干未见财星制枭，也未成弃食就杀。';
+    return weak ? support : '先看能否生财或配七杀制化，再看有没有偏印夺食。';
+  }
+
+  // 七、七杀格（《论偏官》）
+  if (god === '七杀') {
+    if (has('正官')) return '七杀兼透正官，属官杀混杂，先核合留取清及食神、印星配合。';
+    if (has('食神') && hasSeal && hasWealth) return '食神制杀而又财印并见，须核能否用财去印存食，或财反党杀。';
+    if (has('食神')) {
+      return (hasWealth || hasSeal)
+        ? '食神制杀，另见财或印干扰，先看财是否党杀、印是否克食。'
+        : '食神制杀，重在杀与食神轻重相称，忌正官混杂、财党杀及偏印夺食。' + (weak ? support : '');
+    }
+    if (hasSeal) {
+      return hasWealth
+        ? '杀用印化而又透财，须防财星坏印资杀。'
+        : '杀用印化，先核印星有无根气及日主能否受印化杀，忌财乡破印。';
+    }
+    if (hasWealth) return '财星资杀，天干未见食神制杀或印星化杀。' + (weak ? support : '');
+    return weak ? support : '先看有没有食神制杀，或印星化杀。';
+  }
+
+  // 八、伤官格（《论伤官》）
+  if (god === '伤官') {
+    if (has('正官')) {
+      return hasSeal
+        ? '伤官见官而透印星，以印制伤护官；须核印星根气及财印配置。'
+        : '伤官见官，天干未见印星制伤，须另核冬金调候或合伤条件。';
+    }
+    if (has('七杀') && hasSeal) return '伤官兼见七杀与印星，以印制伤化杀，最忌财星破印生杀及正官混杂。';
+    if (hasWealth && hasSeal) {
+      return separated(s => wealth(s.god), s => seal(s.god))
+        ? '伤官兼透财印且位置相隔，须辨财多带印还是印多带财。'
+        : '伤官兼透财印且紧贴，先看财是否克印相碍。';
+    }
+    if (hasSeal) return '伤官佩印，先核印星有无根气；忌财乡坏印，行官杀反可生印。';
+    if (has('七杀') && !hasWealth) return '伤官带杀而无财，以伤驾杀；须比较伤官与七杀轻重，防财星党杀。';
+    if (hasWealth && has('七杀')) return '伤官生财兼见七杀，财可生杀，先核合杀或伤官能否兼制。';
+    if (hasWealth) return '伤官生财，忌正官相犯。' + (weak ? support : '还要看日主强弱与财星深浅。');
+    return weak ? support : '先看佩印制伤、生财泄秀，抑或带杀无财。';
+  }
+
+  return weak ? support : '按月支取用，还要看原局配合与日主强弱。';
 }
 
 // 《论用神变化》明确论及的并透组合。限定日干、月支与透干集合，不类推到其他同类格局。

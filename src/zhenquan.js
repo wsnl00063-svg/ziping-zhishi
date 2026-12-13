@@ -1,4 +1,5 @@
 import { assessStrength, monthConflict, primaryChoice, usePath } from './structure.js';
+import { detectSubPattern, evaluateLuckMatch } from './subpattern.js';
 import { HE, element, hideOf, monthMeet, natalEvidence, roots, tenGod } from './relations.js';
 import {
   analyzeClimate,
@@ -10,7 +11,7 @@ import {
   analyzeTombClash
 } from './zhenquan-rules.js';
 
-export { analyzeLuckDetailed };
+export { analyzeLuckDetailed, detectSubPattern, evaluateLuckMatch };
 
 const YANG_REN = { 甲: '卯', 丙: '午', 戊: '午', 庚: '酉', 壬: '子' };
 // The yang stem of the stored element can be visible without a literal hidden-stem match.
@@ -444,6 +445,10 @@ export function judgeChart(pillars) {
       reading.primaryNote = '巳中丙火透出，戊土留在地支。先取偏财，不能把藏着的七杀当作已经透出。';
     }
     if (pillars.length < 4) reading.status = '待核';
+    reading.subPattern = detectSubPattern(reading);
+    if (reading.subPattern && !reading.chapters.includes(reading.subPattern.chapter)) {
+      reading.chapters.push(reading.subPattern.chapter);
+    }
     reading.path = usePath(reading, strength);
     return reading;
   }

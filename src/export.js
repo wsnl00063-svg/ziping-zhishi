@@ -1,4 +1,5 @@
 import { readingRows } from './structure.js';
+import { evaluateLuckMatch } from './subpattern.js';
 
 const PILLAR_LABELS = ['年柱', '月柱', '日柱', '时柱'];
 
@@ -93,7 +94,7 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
       '【《子平真诠》取格核对】',
       ...readingRows(r, layers).map(({ title, body }) => title + '　' + body),
       '强弱依据　' + r.strength.evidence,
-      `格局：${r.pattern}｜取用：${r.usage}｜初核：${r.status}${r.usefulText ? `｜用神：${r.usefulText}` : ''}`,
+      `格局：${r.pattern}${r.subPattern ? `｜分支：${r.subPattern.label}` : ''}｜取用：${r.usage}｜初核：${r.status}${r.usefulText ? `｜用神：${r.usefulText}` : ''}`,
       `月令藏干：${r.monthText}`,
       `月令透出：${r.evidence.reveals}`,
       `日主根气：${r.evidence.rootText}`,
@@ -109,6 +110,16 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
       ...(r.tombNotes || [])
     ];
     if (deep.length) lines.push(`原局细核：${deep.join('；')}`);
+    if (r.subPattern) {
+      const luckChecks = [
+        ...evaluateLuckMatch(r, dayun.detail, '大运'),
+        ...evaluateLuckMatch(r, year.detail, '流年'),
+        ...evaluateLuckMatch(r, month.detail, '流月')
+      ];
+      if (luckChecks.length) {
+        lines.push(`依格取运（《${r.subPattern.chapter}》 · ${r.subPattern.label}）：${luckChecks.join('；')}`);
+      }
+    }
     if (chapters) lines.push(`参考篇目：${chapters}`);
   }
   lines.push(

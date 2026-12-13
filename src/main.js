@@ -742,12 +742,14 @@ function zhenquanSection(chart, layers, selectedDetails) {
       h('div', { class: 'zq-head' }, [
         h('div', { class: 'zq-title-group' }, [
           h('strong', { class: 'zq-pattern' }, reading.pattern),
+          reading.subPattern ? h('span', { class: 'zq-subpattern' }, reading.subPattern.label) : null,
           h('span', { class: `zq-status ${zhenquanStatusClass(reading.status)}` }, reading.status),
           h('span', { class: 'zq-meta' }, `${reading.usage}${reading.usefulText ? ` · ${reading.usefulText}` : ''}`)
         ]),
         h('div', { class: 'zq-chapters' }, (reading.chapters || []).map((name) => h('span', { class: 'zq-chapter' }, `《${name}》`)))
       ]),
       h('div', { class: 'facts zq-facts' }, [
+        reading.subPattern && fact('成局分支', `${reading.subPattern.label}（《${reading.subPattern.chapter}》）`),
         reading.evidence.groups.length > 0 && fact('原局三支组合', reading.evidence.groups.map((group) => group.name).join('、')),
         reading.secondary && fact('兼看', reading.secondary),
         fact('月令藏干', reading.monthText),
@@ -770,7 +772,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
         reading.luckGuide?.length ? h('ul', { class: 'zq-list' }, reading.luckGuide.map((line) => h('li', {}, line))) : null
       ]),
       h('div', { class: 'zq-section' }, [
-        h('h3', {}, '所选岁运逐层核对（干支分看 · 成格变格）'),
+        h('h3', {}, '所选岁运逐层核对（干支分看 · 依格取运 · 成格变格）'),
         h('div', { class: 'zq-layers' }, luckLayers.map((layer) => h('div', { class: 'zq-layer' }, [
           h('div', { class: 'zq-layer-head' }, [
             h('strong', {}, `${layer.label} · ${layer.ganZhi}`),
@@ -780,6 +782,10 @@ function zhenquanSection(chart, layers, selectedDetails) {
             h('div', {}, [h('span', {}, '运干（动）'), layer.stemNote]),
             h('div', {}, [h('span', {}, '运支（静）'), layer.branchNote])
           ]),
+          layer.luckMatches?.length && reading.subPattern ? h('div', { class: 'zq-luck-match' }, [
+            h('div', { class: 'zq-luck-match-title' }, `按《${reading.subPattern.chapter}》核对 · ${reading.subPattern.label}`),
+            h('ul', { class: 'zq-luck-match-list' }, layer.luckMatches.map((line) => h('li', {}, line)))
+          ]) : null,
           ...(layer.transformNotes || []).map((line) => h('p', { class: 'zq-focus' }, line)),
           (layer.links?.length || layer.notes?.length)
             ? h('ul', { class: 'zq-sublist' }, [...(layer.links || []), ...(layer.notes || [])].map((line) => h('li', {}, line)))

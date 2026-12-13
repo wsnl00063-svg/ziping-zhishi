@@ -1,4 +1,5 @@
 import { CLASH, HE, PAIR, element, hideOf, roots, tenGod } from './relations.js';
+import { evaluateLuckMatch } from './subpattern.js';
 
 const POS_STEM = ['年干', '月干', '日干', '时干'];
 const POS_BRANCH = ['年支', '月支', '日支', '时支'];
@@ -353,6 +354,7 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
         stemNote: '童限尚未起运，无大运天干',
         branchNote: '流年直接与原局干支对照',
         transformNotes: [],
+        luckMatches: [],
         headline: layer.headline,
         focus: layer.focus || '',
         links: layer.links || [],
@@ -391,12 +393,15 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
       transformNotes.push(`成格/变格线索：此支会同月令${monthZhi}成${formed}，须核月令气势是否转化`);
     }
 
+    const luckMatches = evaluateLuckMatch(reading, detail, layer.label);
+
     return {
       label: layer.label,
       ganZhi: layer.ganZhi,
       stemNote: stemParts.join('，'),
       branchNote: branchParts.join('，'),
       transformNotes,
+      luckMatches,
       headline: layer.headline,
       focus: layer.focus || '',
       // 三合、三会已在运支中列出，保留三刑及其他关系。

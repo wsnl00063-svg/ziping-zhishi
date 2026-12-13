@@ -625,6 +625,14 @@ footer { margin-top: 18px; }
   font-size: 20px;
   font-weight: 600;
 }
+.zq-subpattern {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 8px;
+  color: var(--cinnabar);
+  border: 1px solid rgba(141, 47, 42, 0.28);
+  background: rgba(141, 47, 42, 0.05);
+}
 .zq-status {
   display: inline-block;
   font-size: 12px;
@@ -747,6 +755,26 @@ footer { margin-top: 18px; }
   padding: 5px 9px;
   background: #fbf4e8;
   border-left: 2px solid var(--cinnabar);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.zq-luck-match {
+  margin: 7px 0 3px;
+  padding: 6px 10px;
+  background: #fdf9f2;
+  border: 1px solid rgba(141, 47, 42, 0.22);
+  border-left: 3px solid var(--cinnabar);
+}
+.zq-luck-match-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cinnabar);
+  margin-bottom: 3px;
+}
+.zq-luck-match-list {
+  margin: 0;
+  padding-left: 16px;
   font-size: 13px;
   line-height: 1.65;
   color: var(--ink);
