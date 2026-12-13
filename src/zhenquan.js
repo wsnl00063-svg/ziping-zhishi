@@ -1,4 +1,15 @@
 import { CLASH, HE, element, hideOf, monthMeet, natalEvidence, roots, tenGod } from './relations.js';
+import {
+  analyzeClimate,
+  analyzeLuckDetailed,
+  analyzePhaseGod,
+  analyzePurity,
+  analyzeSequence,
+  analyzeStemCombines,
+  analyzeTombClash
+} from './zhenquan-rules.js';
+
+export { analyzeLuckDetailed };
 
 const YANG_REN = { 甲: '卯', 丙: '午', 戊: '午', 庚: '酉', 壬: '子' };
 // The yang stem of the stored element can be visible without a literal hidden-stem match.
@@ -384,8 +395,26 @@ export function judgeChart(pillars) {
   }));
   const monthText = qi.map((item) => `${item.role}${item.gan}${item.god}`).join('、');
 
-  function finish(pattern, usage, usefulGod, usefulState, verdict) {
+  function finish(pattern, usage, usefulGod, usefulState, verdict, extra = {}) {
     const meta = PATTERN_META[pattern] || { chapters: ['论用神', '论行运'], luckGuide: [] };
+    const climate = analyzeClimate(pillars, pattern);
+    const combines = analyzeStemCombines(pillars);
+    const sequenceNotes = analyzeSequence(pattern, usefulGod, stems);
+    const tombNotes = analyzeTombClash(pillars, pattern, usefulGod);
+    const phaseGod = analyzePhaseGod(pattern, usefulGod, stems, verdict.reasons);
+    const purityNotes = extra.purityNotes || [];
+    const outerPatternNote = extra.outerEligible
+      ? '《论外格用舍》：月令与日主同气且干头未透财官杀食，属“月令无用”，方可进一步核查外格'
+      : '《论外格用舍》：提纲自有用神（即便有破亦非无用），不弃月令另寻外格';
+
+    const chapterSet = new Set([...meta.chapters, '论用神配气候得失']);
+    if (purityNotes.length) chapterSet.add('论用神纯杂');
+    if (combines.length) chapterSet.add('论十干合而不合');
+    if (sequenceNotes.length) chapterSet.add('论生克先后分吉凶');
+    if (tombNotes.length) chapterSet.add('论墓库刑冲之说');
+    if (phaseGod.warnings.length || phaseGod.summary !== '原局干头未见明确相神或尚待辨别') chapterSet.add('论相神紧要');
+    if (extra.outerEligible) chapterSet.add('论外格用舍');
+
     return {
       school: '子平真诠',
       pattern,
@@ -396,8 +425,15 @@ export function judgeChart(pillars) {
       evidence,
       status: verdict.status,
       reasons: verdict.reasons,
-      chapters: meta.chapters,
+      chapters: Array.from(chapterSet),
       luckGuide: meta.luckGuide,
+      climate,
+      phaseGod,
+      combines,
+      purityNotes,
+      sequenceNotes,
+      tombNotes,
+      outerPatternNote,
       wealth: WEALTH.includes(usefulGod),
       mixedMonth: Boolean(STORE[monthZhi])
     };
@@ -419,7 +455,7 @@ export function judgeChart(pillars) {
   if (store && direct.length > 1) {
     return finish('杂气兼透', '待核', '', direct.map((t) => t.gan + t.god).join('、'), {
       status: '待核', reasons: ['《论杂气如何取用》兼看所透之干，须辨彼此生克，不按固定次序取一种']
-    });
+    }, { purityNotes: analyzePurity(direct) });
   }
   if (indirect && !direct.length && ['比肩', '劫财'].includes(indirect.god)) {
     return finish('杂气月', '待核', '', store + indirect.god + '见于' + indirect.label, {
@@ -488,7 +524,7 @@ export function judgeChart(pillars) {
       return finish(pattern, '月令另取', '', '未取到财官杀食', {
         status: '未成',
         reasons: ['月令与日主同气，不能自为用神', '财官杀食都未透干']
-      });
+      }, { outerEligible: true });
     }
     const inner = evaluate(picked.god, stems, branches, monthZhi, true);
     inner.reasons.unshift(`${pattern}另取${picked.god}`);
@@ -502,7 +538,7 @@ export function judgeChart(pillars) {
     return finish('多干并透', '待核', '', tou.map((t) => t.gan + t.god).join('、'), {
       status: '待核',
       reasons: ['月令有多种藏干透出，须比较位置、会支与相互生克，暂不指定主格']
-    });
+    }, { purityNotes: analyzePurity(tou) });
   }
   const chosen = tou[0] || ben;
   const seen = tou.length > 0;

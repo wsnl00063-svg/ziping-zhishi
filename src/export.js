@@ -93,8 +93,18 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
       `月令藏干：${r.monthText}`,
       `月令透出：${r.evidence.reveals}`,
       `日主根气：${r.evidence.rootText}`,
-      `核对要点：${r.reasons.join('；')}`
+      `相神线索：${r.phaseGod?.summary || '—'}`,
+      `气候调候：${r.climate ? `${r.climate.season}令，${r.climate.foundText}` : '—'}`,
+      `成败救应：${r.reasons.join('；')}`
     );
+    const deep = [
+      ...(r.purityNotes || []),
+      ...(r.phaseGod?.warnings || []),
+      ...(r.sequenceNotes || []),
+      ...(r.combines || []).map((item) => item.text),
+      ...(r.tombNotes || [])
+    ];
+    if (deep.length) lines.push(`原局细核：${deep.join('；')}`);
     if (chapters) lines.push(`参考篇目：${chapters}`);
   }
   lines.push(

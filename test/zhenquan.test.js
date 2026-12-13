@@ -2,7 +2,7 @@ import { periodSummary } from '../src/plain.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyzePeriods } from '../src/relations.js';
-import { judgeChart } from '../src/zhenquan.js';
+import { analyzeLuckDetailed, judgeChart } from '../src/zhenquan.js';
 import { buildChart, solarMonthDates } from '../src/chart.js';
 
 function pillars(text) {
@@ -286,4 +286,88 @@ test('《论用神成败救应》印格劫护与泄秀、食神制杀、杀用�
   assert.equal(bladeWithSeal.status, '未纯');
   const bladeRescued = judgeChart(pillars('庚午 癸卯 甲子 丁卯'));
   assert.match(bladeRescued.reasons.join(''), /重印能否制伤护官杀/);
+});
+
+test('《论十干合而不合》区分本身之合、隔位受间与年时遥隔', () => {
+  // 本身之合：乙日合月干庚官
+  const selfHe = judgeChart(pillars('丙午 庚寅 乙亥 丁丑'));
+  assert.ok(selfHe.combines.some((c) => c.type === 'self' && /本身之合/.test(c.text)));
+
+  // 隔于有所间：年干甲、月干庚克甲、时干己
+  const blocked = judgeChart(pillars('甲午 庚申 丙子 己丑'));
+  assert.ok(blocked.combines.some((c) => c.type === 'blocked' && /隔于有所间/.test(c.text)));
+
+  // 隔位太远：年干甲、月干丙、日干壬、时干己（无克甲己之干阻隔）
+  const far = judgeChart(pillars('甲寅 丙寅 壬子 己酉'));
+  assert.ok(far.combines.some((c) => c.type === 'far' && /隔位太远/.test(c.text)));
+});
+
+test('《论用神纯杂》区分并透“两相得”与“两不相谋”', () => {
+  // 原文：辛生寅月，甲丙并透，财与官相生，两相得也
+  const pure = judgeChart(pillars('甲子 丙寅 辛酉 戊子'));
+  assert.equal(pure.pattern, '多干并透');
+  assert.match(pure.purityNotes.join(''), /互用而两相得/);
+
+  // 原文：壬生未月，乙己并透，官与伤相克，两不相谋也
+  const mixed = judgeChart(pillars('乙亥 己未 壬子 庚子'));
+  assert.equal(mixed.pattern, '杂气兼透');
+  assert.match(mixed.purityNotes.join(''), /两不相谋/);
+});
+
+test('《论生克先后分吉凶》按年→月→时顺序区分先后', () => {
+  // 原文：甲用酉官，丁先戊后 vs 戊先丁在时
+  const hurtFirst = judgeChart(pillars('丁亥 辛酉 甲子 戊辰'));
+  assert.match(hurtFirst.sequenceNotes.join(''), /伤官在先、财星在后，后财可解伤生官/);
+
+  const wealthFirst = judgeChart(pillars('戊辰 辛酉 甲子 丁卯'));
+  assert.match(wealthFirst.sequenceNotes.join(''), /财星在先、伤官在后.*终受后伤之破/);
+
+  // 原文：己生卯月，癸先辛后（财先食后，先财助杀而后食制杀）
+  const killSeq = judgeChart(pillars('癸酉 乙卯 己丑 辛未'));
+  assert.match(killSeq.sequenceNotes.join(''), /财先食后，先财助杀而后食制杀/);
+});
+
+test('《论用神配气候得失》《论相神紧要》《论墓库刑冲之说》《论外格用舍》', () => {
+  // 冬木见火调候
+  const winterWood = judgeChart(pillars('丙午 庚子 甲寅 丁卯'));
+  assert.equal(winterWood.climate.season, '冬');
+  assert.equal(winterWood.climate.hasClimateGod, true);
+  assert.match(winterWood.climate.principle, /冬木逢水/);
+
+  // 《论相神紧要》原文：甲用酉官，透丁逢癸护官，而又逢戊合癸，癸水之相伤
+  const phaseHurt = judgeChart(pillars('丁巳 癸酉 甲子 戊辰'));
+  assert.match(phaseHurt.phaseGod.warnings.join(''), /相神被合伤/);
+
+  // 《论墓库刑冲之说》原文：丁生辰月透壬为官，遇戌冲反累水官
+  const tombWater = judgeChart(pillars('壬戌 甲辰 丁丑 庚戌'));
+  assert.match(tombWater.tombNotes.join(''), /不可误套“逢冲开库必发”/);
+
+  // 《论墓库刑冲之说》原文：甲用辰月戊财，辰戌冲则土冲可灵
+  const tombEarth = judgeChart(pillars('戊戌 丙辰 甲寅 丙寅'));
+  assert.match(tombEarth.tombNotes.join(''), /土冲可灵/);
+
+  // 《论外格用舍》：建禄无财官杀食方可另核外格；一般格局不弃月令
+  const outerOk = judgeChart(pillars('甲寅 甲寅 甲子 乙亥'));
+  assert.match(outerOk.outerPatternNote, /方可进一步核查外格/);
+  assert.match(winterWood.outerPatternNote, /不弃月令另寻外格/);
+});
+
+test('《论喜忌干支有别》与《论行运成格变格》检出干支分看、三会方局与变格线索', () => {
+  // 原文：丁生辰月透壬为官，运逢戊透出辰中伤官（变格线索）
+  const natal = pillars('壬子 甲辰 丁丑 辛亥');
+  const reading = judgeChart(natal);
+  const selected = pillars('戊寅 丙午 庚子');
+  const layers = analyzePeriods(natal, selected);
+  const detailed = analyzeLuckDetailed(natal, reading, layers, selected);
+  assert.match(detailed[0].stemNote, /自月令辰透清/);
+  assert.match(detailed[0].transformNotes.join(''), /变格线索.*透出月令另一藏干戊伤官/);
+
+  // 壬生亥月，原局有子，运逢丑补齐亥子丑北方水局（三会方局）
+  const natalWater = pillars('己巳 乙亥 壬子 辛亥');
+  const readingWater = judgeChart(natalWater);
+  const selWater = pillars('癸丑');
+  const layersWater = analyzePeriods(natalWater, selWater);
+  const detWater = analyzeLuckDetailed(natalWater, readingWater, layersWater, selWater);
+  assert.match(detWater[0].branchNote, /补齐亥子丑北方水局/);
+  assert.match(detWater[0].transformNotes.join(''), /成格\/变格线索.*亥子丑北方水局/);
 });
