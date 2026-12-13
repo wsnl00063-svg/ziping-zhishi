@@ -736,6 +736,12 @@ function zhenquanSection(chart, layers, selectedDetails) {
     reading.outerPatternNote
   ].filter(Boolean);
 
+  const shiftNotes = [
+    ...(reading.godShifts?.jiBreaks || []),
+    ...(reading.godShifts?.xiongMakes || []),
+    reading.godShifts?.yinYangNote || ''
+  ].filter(Boolean);
+
   return h('details', { class: 'reference zhenquan-box', 'data-section': 'zhenquan' }, [
     h('summary', {}, '查看《子平真诠》格局与行运核对'),
     chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下格局取用与岁运核对均不计时柱。'),
@@ -748,6 +754,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
         h('div', { class: 'zq-title-group' }, [
           h('strong', { class: 'zq-pattern' }, reading.pattern),
           reading.subPattern ? h('span', { class: 'zq-subpattern' }, reading.subPattern.label) : null,
+          reading.specialPattern ? h('span', { class: 'zq-special-badge' }, reading.specialPattern.label) : null,
           h('span', { class: `zq-status ${zhenquanStatusClass(reading.status)}` }, reading.status),
           h('span', { class: 'zq-meta' }, `${reading.usage}${reading.usefulText ? ` · ${reading.usefulText}` : ''}`)
         ]),
@@ -767,10 +774,37 @@ function zhenquanSection(chart, layers, selectedDetails) {
       h('div', { class: 'zq-section' }, [
         h('h3', {}, '成败救应与原局细核'),
         h('ul', { class: 'zq-list' }, reading.reasons.map((line) => h('li', {}, line))),
+        reading.reversals?.length ? h('div', { class: 'zq-reversals' }, reading.reversals.map((item) => h('div', {
+          class: `zq-reversal ${item.type === 'bai_to_cheng' ? 'is-save' : 'is-warn'}`
+        }, [
+          h('span', { class: 'zq-reversal-tag' }, item.tag),
+          h('span', {}, item.text)
+        ]))) : null,
+        reading.specialPattern ? h('p', { class: 'zq-focus' }, `${reading.specialPattern.label}：${reading.specialPattern.reason}`) : null,
         deepChecks.length ? h('ul', { class: 'zq-sublist zq-deep-list' }, deepChecks.map((line) => h('li', {
           class: line.includes('相神被合伤') ? 'is-alert' : ''
-        }, line))) : null
+        }, line))) : null,
+        shiftNotes.length ? h('ul', { class: 'zq-sublist zq-shift-list' }, shiftNotes.map((line) => h('li', {}, line))) : null
       ]),
+      reading.quality ? h('div', { class: 'zq-section' }, [
+        h('h3', {}, '格局高低核对（《论用神格局高低》：有力无力 · 有情无情）'),
+        h('div', { class: 'zq-quality-grid' }, [
+          h('div', { class: 'zq-quality-card' }, [
+            h('div', { class: 'zq-quality-head' }, [
+              h('strong', {}, '有力与无力'),
+              h('span', { class: 'zq-quality-tag' }, reading.quality.powerLabel)
+            ]),
+            h('ul', { class: 'zq-sublist' }, reading.quality.powerEvidence.map((line) => h('li', {}, line)))
+          ]),
+          h('div', { class: 'zq-quality-card' }, [
+            h('div', { class: 'zq-quality-head' }, [
+              h('strong', {}, '有情与无情'),
+              h('span', { class: 'zq-quality-tag' }, reading.quality.affectionLabel)
+            ]),
+            h('ul', { class: 'zq-sublist' }, reading.quality.affectionEvidence.map((line) => h('li', {}, line)))
+          ])
+        ])
+      ]) : null,
       h('div', { class: 'zq-section' }, [
         h('h3', {}, '气候调候与本格取运法度'),
         reading.climate?.principle ? h('p', { class: 'zq-climate' }, reading.climate.principle) : null,
@@ -791,13 +825,35 @@ function zhenquanSection(chart, layers, selectedDetails) {
             h('div', { class: 'zq-luck-match-title' }, `按《${reading.subPattern.chapter}》核对 · ${reading.subPattern.label}`),
             h('ul', { class: 'zq-luck-match-list' }, layer.luckMatches.map((line) => h('li', {}, line)))
           ]) : null,
+          layer.specialLuckMatches?.length && reading.specialPattern ? h('div', { class: 'zq-luck-match is-special' }, [
+            h('div', { class: 'zq-luck-match-title' }, `按《论杂格取运》核对 · ${reading.specialPattern.label}`),
+            h('ul', { class: 'zq-luck-match-list' }, layer.specialLuckMatches.map((line) => h('li', {}, line)))
+          ]) : null,
           ...(layer.transformNotes || []).map((line) => h('p', { class: 'zq-focus' }, line)),
           (layer.links?.length || layer.notes?.length)
             ? h('ul', { class: 'zq-sublist' }, [...(layer.links || []), ...(layer.notes || [])].map((line) => h('li', {}, line)))
             : null
         ])))
       ]),
-      h('p', { class: 'note zq-disclaimer' }, '强弱和取用按程序列出的条件初判。用神在这里指取格所用的十神。')
+      reading.kinship ? h('details', { class: 'zq-subproof', 'data-section': 'kinship' }, [
+        h('summary', {}, '查看宫分用神配六亲与妻子（《论宫分用神配六亲》《论妻子》）'),
+        h('p', { class: 'zq-climate' }, reading.kinship.palaces),
+        h('div', { class: 'zq-kinship-grid' }, [
+          h('div', { class: 'zq-quality-card' }, [
+            h('div', { class: 'zq-quality-head' }, [h('strong', {}, '干头六亲星')]),
+            h('ul', { class: 'zq-sublist' }, reading.kinship.visibleStars.map((line) => h('li', {}, line)))
+          ]),
+          h('div', { class: 'zq-quality-card' }, [
+            h('div', { class: 'zq-quality-head' }, [h('strong', {}, '夫妻宫与格局喜忌')]),
+            h('ul', { class: 'zq-sublist' }, reading.kinship.spouseNotes.map((line) => h('li', {}, line)))
+          ]),
+          h('div', { class: 'zq-quality-card' }, [
+            h('div', { class: 'zq-quality-head' }, [h('strong', {}, '子女宫与阳干长生查验')]),
+            h('ul', { class: 'zq-sublist' }, reading.kinship.childNotes.map((line) => h('li', {}, line)))
+          ])
+        ])
+      ]) : null,
+      h('p', { class: 'note zq-disclaimer' }, '强弱、格局高低与六亲宫分均按原著可核对条件列示，不作宿命吉凶断语。用神在这里指取格所用的十神。')
     ])
   ]);
 }

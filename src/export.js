@@ -1,5 +1,6 @@
 import { readingRows } from './structure.js';
 import { evaluateLuckMatch } from './subpattern.js';
+import { evaluateSpecialLuck } from './zhenquan-advanced.js';
 
 const PILLAR_LABELS = ['年柱', '月柱', '日柱', '时柱'];
 
@@ -107,8 +108,18 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
       ...(r.phaseGod?.warnings || []),
       ...(r.sequenceNotes || []),
       ...(r.combines || []).map((item) => item.text),
-      ...(r.tombNotes || [])
+      ...(r.tombNotes || []),
+      ...(r.reversals || []).map((item) => `${item.tag}：${item.text}`),
+      ...(r.godShifts?.jiBreaks || []),
+      ...(r.godShifts?.xiongMakes || []),
+      ...(r.godShifts?.yinYangNote ? [r.godShifts.yinYangNote] : [])
     ];
+    if (r.quality) {
+      lines.push(`格局高低（《论用神格局高低》）：${r.quality.summary}`);
+    }
+    if (r.specialPattern) {
+      lines.push(`杂格线索（《论杂格》）：${r.specialPattern.label}｜${r.specialPattern.reason}`);
+    }
     if (deep.length) lines.push(`原局细核：${deep.join('；')}`);
     if (r.subPattern) {
       const luckChecks = [
@@ -118,6 +129,16 @@ export function formatChartText({ chart, altChart = null, dayun, year, month, da
       ];
       if (luckChecks.length) {
         lines.push(`依格取运（《${r.subPattern.chapter}》 · ${r.subPattern.label}）：${luckChecks.join('；')}`);
+      }
+    }
+    if (r.specialPattern) {
+      const specialChecks = [
+        ...evaluateSpecialLuck(r.specialPattern, dayun.detail, '大运'),
+        ...evaluateSpecialLuck(r.specialPattern, year.detail, '流年'),
+        ...evaluateSpecialLuck(r.specialPattern, month.detail, '流月')
+      ];
+      if (specialChecks.length) {
+        lines.push(`杂格取运（《论杂格取运》 · ${r.specialPattern.label}）：${specialChecks.join('；')}`);
       }
     }
     if (chapters) lines.push(`参考篇目：${chapters}`);

@@ -1,5 +1,6 @@
 import { CLASH, HE, PAIR, element, hideOf, roots, tenGod } from './relations.js';
 import { evaluateLuckMatch } from './subpattern.js';
+import { evaluateSpecialLuck } from './zhenquan-advanced.js';
 
 const POS_STEM = ['年干', '月干', '日干', '时干'];
 const POS_BRANCH = ['年支', '月支', '日支', '时支'];
@@ -355,6 +356,7 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
         branchNote: '流年直接与原局干支对照',
         transformNotes: [],
         luckMatches: [],
+        specialLuckMatches: [],
         headline: layer.headline,
         focus: layer.focus || '',
         links: layer.links || [],
@@ -394,6 +396,7 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
     }
 
     const luckMatches = evaluateLuckMatch(reading, detail, layer.label);
+    const specialLuckMatches = evaluateSpecialLuck(reading.specialPattern, detail, layer.label);
 
     return {
       label: layer.label,
@@ -402,6 +405,7 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
       branchNote: branchParts.join('，'),
       transformNotes,
       luckMatches,
+      specialLuckMatches,
       headline: layer.headline,
       focus: layer.focus || '',
       // 三合、三会已在运支中列出，保留三刑及其他关系。

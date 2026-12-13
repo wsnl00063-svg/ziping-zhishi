@@ -1,5 +1,13 @@
 import { assessStrength, monthConflict, primaryChoice, usePath } from './structure.js';
 import { detectSubPattern, evaluateLuckMatch } from './subpattern.js';
+import {
+  analyzeGodShift,
+  analyzeKinship,
+  analyzeQuality,
+  analyzeReversal,
+  analyzeSpecialPattern,
+  evaluateSpecialLuck
+} from './zhenquan-advanced.js';
 import { HE, element, hideOf, monthMeet, natalEvidence, roots, tenGod } from './relations.js';
 import {
   analyzeClimate,
@@ -11,7 +19,7 @@ import {
   analyzeTombClash
 } from './zhenquan-rules.js';
 
-export { analyzeLuckDetailed, detectSubPattern, evaluateLuckMatch };
+export { analyzeLuckDetailed, detectSubPattern, evaluateLuckMatch, evaluateSpecialLuck };
 
 const YANG_REN = { 甲: '卯', 丙: '午', 戊: '午', 庚: '酉', 壬: '子' };
 // The yang stem of the stored element can be visible without a literal hidden-stem match.
@@ -450,6 +458,24 @@ export function judgeChart(pillars) {
       reading.chapters.push(reading.subPattern.chapter);
     }
     reading.path = usePath(reading, strength);
+    reading.reversals = analyzeReversal(pillars, reading);
+    reading.quality = analyzeQuality(pillars, reading);
+    reading.godShifts = analyzeGodShift(pillars, reading);
+    reading.specialPattern = analyzeSpecialPattern(pillars, reading);
+    reading.kinship = analyzeKinship(pillars, reading);
+
+    const addChapter = (name) => {
+      if (name && !reading.chapters.includes(name)) reading.chapters.push(name);
+    };
+    addChapter('论用神格局高低');
+    if (reading.reversals.length) addChapter('论用神因成得败因败得成');
+    if (reading.godShifts.jiBreaks.length) addChapter('论四吉神能破格');
+    if (reading.godShifts.xiongMakes.length) addChapter('论四凶神能成格');
+    if (reading.godShifts.yinYangNote) addChapter('论阴阳生死');
+    if (reading.specialPattern) {
+      addChapter('论杂格');
+      addChapter('论杂格取运');
+    }
     return reading;
   }
 

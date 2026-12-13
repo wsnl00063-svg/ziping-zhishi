@@ -672,6 +672,14 @@ footer { margin-top: 18px; }
   border: 1px solid rgba(141, 47, 42, 0.28);
   background: rgba(141, 47, 42, 0.05);
 }
+.zq-special-badge {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 8px;
+  color: var(--earth);
+  border: 1px solid rgba(138, 98, 50, 0.35);
+  background: rgba(138, 98, 50, 0.08);
+}
 .zq-status {
   display: inline-block;
   font-size: 12px;
@@ -817,6 +825,85 @@ footer { margin-top: 18px; }
   font-size: 13px;
   line-height: 1.65;
   color: var(--ink);
+}
+.zq-luck-match.is-special {
+  border-color: rgba(138, 98, 50, 0.3);
+  border-left-color: var(--earth);
+}
+.zq-luck-match.is-special .zq-luck-match-title {
+  color: var(--earth);
+}
+.zq-reversals {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+.zq-reversal {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.65;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.zq-reversal.is-warn {
+  border-left: 3px solid var(--cinnabar);
+  background: #fdf7f5;
+}
+.zq-reversal.is-save {
+  border-left: 3px solid var(--wood);
+  background: #f6faf7;
+}
+.zq-reversal-tag {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+}
+.zq-reversal.is-warn .zq-reversal-tag { color: var(--cinnabar); }
+.zq-reversal.is-save .zq-reversal-tag { color: var(--wood); }
+.zq-shift-list { margin-top: 6px; color: var(--ink); }
+.zq-quality-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.zq-kinship-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.zq-quality-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 8px 11px;
+}
+.zq-quality-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.zq-quality-tag {
+  font-size: 11.5px;
+  padding: 1px 7px;
+  color: var(--cinnabar);
+  background: #fbf4e8;
+  border: 1px solid var(--line);
+}
+.zq-subproof {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.zq-subproof[open] summary { margin-bottom: 8px; }
+@media (max-width: 720px) {
+  .zq-quality-grid, .zq-kinship-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .zq-disclaimer {
   margin: 12px 0 2px;
