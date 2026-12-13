@@ -1,4 +1,4 @@
-import { beijingNow, buildChart, defaultSelection, flowDays, flowHours, liveSolarClock, solarMonthDates } from './chart.js';
+import { beijingNow, buildChart, defaultSelection, flowDays, flowHours, hourPosition, liveSolarClock, solarMonthDates } from './chart.js';
 import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
@@ -618,10 +618,13 @@ function renderResult() {
         fact('年柱生肖', chart.zodiac),
         fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
         fact('节气（北京）', `${chart.jie.prev} → ${chart.jie.next}`),
-        fact('起运（北京）', yunText(chart)),
+        fact('起运（北京）', yunText(chart) + (chart.unknownHour ? '（估）' : '')),
         fact('时间校正', correctionText(chart))
       ]),
-      h('div', { class: 'pillars' }, chart.pillars.map(pillarCard)),
+      h('div', { class: 'pillars' }, chart.pillars.map((pillar, i) =>
+        chart.unknownHour && i === 3 ? h('article', { class: 'pillar' }, '时柱不详') : pillarCard(pillar)
+      )),
+      chart.unknownHour && h('p', { class: 'note' }, '五行只统计已知三柱。起运时间按正午估算。'),
       h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
         item.name,
         h('b', {}, String(item.count)),
@@ -630,8 +633,8 @@ function renderResult() {
       h('div', { class: 'extra' }, [
         fact('胎元', chart.taiYuan),
         fact('胎息', chart.taiXi),
-        fact('命宫', chart.mingGong),
-        fact('身宫', chart.shenGong)
+        fact('命宫', chart.unknownHour ? '不详' : chart.mingGong),
+        fact('身宫', chart.unknownHour ? '不详' : chart.shenGong)
       ])
     ]),
     h('div', { class: 'period-nav' }, [
@@ -663,7 +666,7 @@ function renderResult() {
       item.date,
       item.ganZhi + ' · ' + (item.jieNote || item.lunarDate),
       index === selection.day,
-      () => { selection = { ...selection, day: index }; renderResult(); }
+      () => { selection = { ...selection, day: index, hour: hourPosition(item, hour.index) }; renderResult(); }
     ))),
     luckBlock('流时', hours.map((item, index) => luckButton(
       `${item.name} · ${item.start}`,
@@ -675,6 +678,10 @@ function renderResult() {
     h('details', { class: 'reference relations', 'data-section': 'relations' }, [
       h('summary', {}, '查看干支关系'),
       chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下不计时柱。'),
+      chart.reading.evidence.groups.length > 0 && h('div', { class: 'relation' }, [
+        h('strong', {}, '原局'),
+        h('div', {}, chart.reading.evidence.groups.map((group) => group.name).join('、'))
+      ]),
       ...layers.map((layer) => h('div', { class: 'relation' }, [
         h('strong', {}, layer.label + ' · ' + layer.ganZhi),
         h('div', {}, layer.facts.length ? layer.facts.map((line) => h('div', {}, line)) : '—')
@@ -735,6 +742,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
       h('div', { class: 'zq-chapters' }, (reading.chapters || []).map((name) => h('span', { class: 'zq-chapter' }, `《${name}》`)))
     ]),
     h('div', { class: 'facts zq-facts' }, [
+      reading.evidence.groups.length > 0 && fact('原局三支组合', reading.evidence.groups.map((group) => group.name).join('、')),
       fact('月令藏干', reading.monthText),
       fact('月令透出', reading.evidence.reveals),
       fact('日主根气', reading.evidence.rootText),
@@ -742,6 +750,9 @@ function zhenquanSection(chart, layers, selectedDetails) {
       fact('相神线索', reading.phaseGod?.summary || '—'),
       fact('气候调候', `${reading.climate?.season || ''}令 · ${reading.climate?.foundText || '—'}`)
     ]),
+    ...luckLayers.filter((layer) => layer.focus).map((layer) =>
+      h('p', { class: 'zq-focus' }, [h('strong', {}, layer.label + ' · ' + layer.ganZhi + '　'), layer.focus + '。'])
+    ),
     h('div', { class: 'zq-section' }, [
       h('h3', {}, '成败救应与原局细核'),
       h('ul', { class: 'zq-list' }, reading.reasons.map((line) => h('li', {}, line))),
@@ -766,7 +777,6 @@ function zhenquanSection(chart, layers, selectedDetails) {
           h('div', {}, [h('span', {}, '运支（静）'), layer.branchNote])
         ]),
         ...(layer.transformNotes || []).map((line) => h('p', { class: 'zq-focus' }, line)),
-        layer.focus ? h('p', { class: 'zq-focus' }, layer.focus) : null,
         (layer.links?.length || layer.notes?.length)
           ? h('ul', { class: 'zq-sublist' }, [...(layer.links || []), ...(layer.notes || [])].map((line) => h('li', {}, line)))
           : null

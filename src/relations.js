@@ -2,8 +2,15 @@ import { LunarUtil } from 'lunar-javascript';
 
 export const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
 export const HE = { 甲: '己', 己: '甲', 乙: '庚', 庚: '乙', 丙: '辛', 辛: '丙', 丁: '壬', 壬: '丁', 戊: '癸', 癸: '戊' };
-const PAIR = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
-const GROUPS = ['申子辰三合', '亥卯未三合', '寅午戌三合', '巳酉丑三合', '寅巳申三刑', '丑未戌三刑'];
+export const PAIR = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
+// 同一张表供原局、岁运核对、干支关系与复制文本使用。
+const GROUPS = [
+  ...['申子辰三合水局', '亥卯未三合木局', '寅午戌三合火局', '巳酉丑三合金局']
+    .map((name) => ({ kind: '三合', branches: name.slice(0, 3), name })),
+  ...['寅卯辰东方木局', '巳午未南方火局', '申酉戌西方金局', '亥子丑北方水局']
+    .map((name) => ({ kind: '三会', branches: name.slice(0, 3), name: name + '（三会）' })),
+  ...['寅巳申', '丑未戌'].map((branches) => ({ kind: '三刑', branches, name: branches + '三刑' }))
+];
 const NATAL = ['年柱', '月柱', '日柱', '时柱'];
 const PERIODS = ['大运', '流年', '流月', '流日', '流时'];
 
@@ -18,17 +25,21 @@ function positions(items, key) {
   return items.map((item) => item.label.replace('柱', key === 'gan' ? '干' : '支') + item[key]).join('、');
 }
 
+function completeGroups(branches) {
+  const seen = new Set(branches);
+  return GROUPS.filter((group) => [...group.branches].every((b) => seen.has(b)));
+}
+
 export function monthMeet(branches) {
-  const month = branches[1];
-  return GROUPS.find((group) => group.endsWith('三合') && group.includes(month)
-    && [...group.slice(0, 3)].every((branch) => branches.includes(branch)));
+  const match = completeGroups(branches).find((group) =>
+    group.kind === '三合' && group.branches.includes(branches[1]));
+  return match && match.branches + match.kind;
 }
 
 function completed(previous, zhi) {
-  const before = new Set(previous.map((item) => item.zhi));
-  if (before.has(zhi)) return [];
-  return GROUPS.filter((group) => group.includes(zhi)
-    && [...group.slice(0, 3)].every((branch) => branch === zhi || before.has(branch)));
+  const before = previous.map((item) => item.zhi);
+  if (before.includes(zhi)) return [];
+  return completeGroups([...before, zhi]).filter((group) => group.branches.includes(zhi));
 }
 
 export function natalEvidence(pillars) {
@@ -47,6 +58,7 @@ export function natalEvidence(pillars) {
   ).join('，') : month + '中藏干均未同字透出';
   return {
     stems,
+    groups: completeGroups(pillars.map((p) => p.zhi)),
     same,
     reveals,
     rootText: same.length ? same.join('，') : '原局' + (pillars.length === 4 ? '四' : '已知三') + '支均不藏' + element(day),
@@ -66,12 +78,12 @@ function branchLinks(previous, gan, zhi) {
   if (repeats.length) lines.push('与' + positions(repeats, 'zhi') + '同支异干');
   if (clash.length) lines.push(zhi + '与' + positions(clash, 'zhi') + '相冲');
   if (pair.length) lines.push(zhi + '与' + positions(pair, 'zhi') + '六合');
-  if (groups.length) lines.push('三支齐见，涉及' + groups.join('、'));
+  for (const group of groups) lines.push(group.name);
   const facts = [...lines];
-  if (clash.length && (pair.length || groups.some((g) => g.endsWith('三合')))) {
+  if (clash.length && (pair.length || groups.some((g) => g.kind !== '三刑'))) {
     lines.push('冲合并见，能否解冲仍要另看');
   }
-  return { lines, facts };
+  return { lines, facts, groups, clash, pair };
 }
 
 // Only the natal chart and earlier selections can be evidence for this layer.
@@ -120,11 +132,7 @@ function periodLayer(previous, current, index) {
     headlines.push(wealth.includes(god) ? '财可生' + other + '七杀' : other + '财星可生' + gan + '七杀');
   }
   const monthlyGod = tenGod(day, hideOf(previous[1].zhi)[0]);
-  let focus = '';
   if (god === '七杀' && (related.length || wealth.includes(monthlyGod))) {
-    if (newRoot && index === 0) {
-      focus = '财能生杀，运支又给日主添根。关键在于这条根能否立住、七杀有无制化。';
-    }
     const overcome = previous.filter((p, i) => i !== 2 && ['食神', '伤官'].includes(tenGod(day, p.gan)));
     if (overcome.length) {
       notes.push(positions(overcome, 'gan') + '可克' + gan + '，也可生财。财又能生杀，不能只按制杀论');
@@ -136,18 +144,34 @@ function periodLayer(previous, current, index) {
     headlines.push(gan + '与' + positions(matches, 'gan') + '有合');
     notes.push(matches.length > 1 ? '一干遇多干，不能直接断合化' : '只记五合关系，合化条件另论');
   }
-  const { lines: links, facts } = branchLinks(previous, gan, zhi);
+  const { lines: links, facts, groups, clash, pair } = branchLinks(previous, gan, zhi);
+  // 折叠区先列影响原局的变化，再列其他关系。这里只安排核对顺序，不按条数断强弱。
+  const changes = [];
+  if (newRoot) changes.push(zhi + '中藏' + same.join('、') + '，此前的地支都不藏' + element(day));
+  const monthly = groups.filter((g) => g.kind !== '三刑' && g.branches.includes(previous[1].zhi));
+  for (const g of monthly) {
+    const earlier = [...g.branches].filter((b) => b !== zhi);
+    const source = earlier.every((b) => previous.some((p) => NATAL.includes(p.label) && p.zhi === b))
+      ? '原局已有' : '此前已有';
+    changes.push(source + earlier.join('、') + '，' + label + '加上' + zhi + '，凑齐' + g.kind);
+  }
+  if (clash.length && pair.length) {
+    changes.push(zhi + '冲' + clash[0].zhi + '，也与' + pair[0].zhi + '合，不能据此认定冲已解除');
+  } else if (clash.includes(previous[1])) {
+    changes.push(zhi + '冲月支' + previous[1].zhi);
+  }
+  const focus = changes.join('。');
   if (matches.length) facts.unshift(gan + '与' + positions(matches, 'gan') + '相合');
   if (sources.length) facts.unshift(positions(sources, 'zhi') + (sources.length > 1 ? '均藏' : '藏') + gan);
   if (headlines.length === 1 && links.length) headlines.push(links.shift());
   if (headlines.length === 1) headlines.push(zhi + '中本气为' + hidden[0] + tenGod(day, hidden[0]));
-  return { label, ganZhi: gan + zhi, headline: headlines.join('，'), focus, links, notes, facts };
+  return { label, ganZhi: gan + zhi, headline: headlines.join('，'), focus, links, notes, facts, groups };
 }
 
 export function analyzePeriods(pillars, selected) {
   const previous = pillars.map((p, i) => ({ ...p, label: NATAL[i] }));
   return selected.map((period, i) => {
-    if (!period) return { label: PERIODS[i], ganZhi: '童限', headline: '尚未起运，流年直接与原局对照', links: [], notes: [], facts: [] };
+    if (!period) return { label: PERIODS[i], ganZhi: '童限', headline: '尚未起运，流年直接与原局对照', links: [], notes: [], facts: [], groups: [] };
     const layer = periodLayer(previous, period, i);
     previous.push({ ...period, label: layer.label });
     return layer;

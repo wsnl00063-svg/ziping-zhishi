@@ -371,3 +371,45 @@ test('《论喜忌干支有别》与《论行运成格变格》检出干支分�
   assert.match(detWater[0].branchNote, /补齐亥子丑北方水局/);
   assert.match(detWater[0].transformNotes.join(''), /成格\/变格线索.*亥子丑北方水局/);
 });
+
+test('三会按补齐的层次列示，格局核对和干支关系共用同一结果', () => {
+  for (const [natalText, next, name] of [
+    ['庚寅 己卯 甲子 辛未', '戊辰', '寅卯辰东方木局'],
+    ['壬寅 乙巳 壬午 乙巳', '丁未', '巳午未南方火局'],
+    ['庚申 乙酉 甲子 丙寅', '戊戌', '申酉戌西方金局'],
+    ['乙亥 戊子 甲午 丙寅', '癸丑', '亥子丑北方水局']
+  ]) {
+    const natal = pillars(natalText);
+    const selected = [null, ...pillars(next + ' ' + next)];
+    const layers = analyzePeriods(natal, selected);
+    const detail = analyzeLuckDetailed(natal, judgeChart(natal), layers, selected);
+    const expected = name + '（三会）';
+    assert.ok(layers[1].facts.includes(expected));
+    assert.ok(detail[1].branchNote.includes(expected));
+    assert.ok(detail[1].transformNotes.join('').includes(expected));
+    assert.match(detail[1].focus, /凑齐三会/);
+    assert.deepEqual(layers[2].groups, []);
+    assert.doesNotMatch(detail[2].branchNote, /补齐/);
+  }
+});
+
+test('三会与三合可同层补齐，不回填原局、不在下一层重复', () => {
+  const natal = pillars('庚寅 乙卯 庚申 丙子');
+  const periods = analyzePeriods(natal, [null, null, null, ...pillars('戊辰 庚辰')]);
+  assert.deepEqual(judgeChart(natal).evidence.groups, []);
+  assert.match(periods[3].facts.join(''), /申子辰三合水局/);
+  assert.match(periods[3].facts.join(''), /寅卯辰东方木局/);
+  assert.deepEqual(periods[4].groups, []);
+  const full = pillars('庚寅 乙卯 戊辰 丙子');
+  assert.equal(judgeChart(full).evidence.groups[0].kind, '三会');
+  assert.deepEqual(analyzePeriods(full, pillars('甲辰'))[0].groups, []);
+});
+
+test('同一运支添根又有冲合时，同时列出依据，不直接断解冲或成化', () => {
+  const natal = pillars('壬寅 乙巳 壬午 乙巳');
+  const [yun, year] = analyzePeriods(natal, pillars('戊申 丁未'));
+  assert.match(yun.focus, /申中藏壬.*申冲寅.*与巳合.*不能/);
+  assert.match(yun.facts.join(''), /寅巳申三刑/);
+  assert.match(year.focus, /原局已有巳、午.*流年.*未.*三会/);
+  assert.doesNotMatch(year.facts.join(''), /三刑|最重|解冲/);
+});
