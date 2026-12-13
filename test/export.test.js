@@ -135,3 +135,14 @@ test('复制文本与所选交节时段、三会显示一致', () => {
     { now: Date.parse('2027-02-04T10:00:00+08:00') });
   assert.match(summer.split('【干支关系】')[1], /流年 · 丁未：.*巳午未南方火局（三会）/);
 });
+
+test('复制文本有原局强弱与格局依据，不输出重复的岁运摘要', () => {
+  const input = { gender: 'male', year: 1990, month: 1, day: 27, hour: 8, minute: 30, longitude: null };
+  const complete = makeExport(input);
+  const partial = makeExport({ ...input, unknownHour: true });
+  assert.match(complete, /强弱依据　/);
+  assert.match(partial, /强弱未定　缺少时柱/);
+  assert.match(partial, /初核：待核/);
+  assert.doesNotMatch(partial.split('强弱依据　')[1].split('\n')[0], /时支|时干/);
+  assert.ok((complete.split('【干支关系】')[0].match(/^大运 · /gm) || []).length <= 1);
+});

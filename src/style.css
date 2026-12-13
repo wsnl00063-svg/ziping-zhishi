@@ -586,6 +586,23 @@ footer { margin-top: 18px; }
 .relations { margin-top: 14px; }
 .zhenquan-box { margin-top: 14px; }
 .zhenquan-box + .relations { margin-top: 0; }
+.reading-rows { margin: 8px 0 4px; }
+.reading-rows > div {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  gap: 4px 12px;
+  font-size: 14px;
+  line-height: 1.75;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.reading-rows dt { color: var(--cinnabar); font-weight: 600; }
+.reading-rows dd { margin: 0; }
+.zq-proof { padding-top: 6px; }
+@media (max-width: 580px) {
+  .reading-rows > div { grid-template-columns: 1fr; }
+}
+
 .zq-head {
   display: flex;
   justify-content: space-between;

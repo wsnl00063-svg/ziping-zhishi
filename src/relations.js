@@ -1,33 +1,13 @@
-import { LunarUtil } from 'lunar-javascript';
+import { CLASH, HE, PAIR, completeGroups, element, hideOf, roots, tenGod } from './branches.js';
+import { periodChange } from './structure.js';
 
-export const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
-export const HE = { 甲: '己', 己: '甲', 乙: '庚', 庚: '乙', 丙: '辛', 辛: '丙', 丁: '壬', 壬: '丁', 戊: '癸', 癸: '戊' };
-export const PAIR = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
-// 同一张表供原局、岁运核对、干支关系与复制文本使用。
-const GROUPS = [
-  ...['申子辰三合水局', '亥卯未三合木局', '寅午戌三合火局', '巳酉丑三合金局']
-    .map((name) => ({ kind: '三合', branches: name.slice(0, 3), name })),
-  ...['寅卯辰东方木局', '巳午未南方火局', '申酉戌西方金局', '亥子丑北方水局']
-    .map((name) => ({ kind: '三会', branches: name.slice(0, 3), name: name + '（三会）' })),
-  ...['寅巳申', '丑未戌'].map((branches) => ({ kind: '三刑', branches, name: branches + '三刑' }))
-];
+export { CLASH, HE, PAIR, element, hideOf, roots, tenGod };
+
 const NATAL = ['年柱', '月柱', '日柱', '时柱'];
 const PERIODS = ['大运', '流年', '流月', '流日', '流时'];
 
-export const tenGod = (day, gan) => LunarUtil.SHI_SHEN[day + gan];
-export const hideOf = (zhi) => LunarUtil.ZHI_HIDE_GAN[zhi] || [];
-export const element = (gan) => LunarUtil.WU_XING_GAN[gan];
-
-// Same-element hidden stems are evidence to inspect, never a strength score.
-export const roots = (gan, zhi) => hideOf(zhi).filter((stem) => element(stem) === element(gan));
-
 function positions(items, key) {
   return items.map((item) => item.label.replace('柱', key === 'gan' ? '干' : '支') + item[key]).join('、');
-}
-
-function completeGroups(branches) {
-  const seen = new Set(branches);
-  return GROUPS.filter((group) => [...group.branches].every((b) => seen.has(b)));
 }
 
 export function monthMeet(branches) {
@@ -83,7 +63,7 @@ function branchLinks(previous, gan, zhi) {
   if (clash.length && (pair.length || groups.some((g) => g.kind !== '三刑'))) {
     lines.push('冲合并见，能否解冲仍要另看');
   }
-  return { lines, facts, groups, clash, pair };
+  return { lines, facts, groups };
 }
 
 // Only the natal chart and earlier selections can be evidence for this layer.
@@ -108,7 +88,9 @@ function periodLayer(previous, current, index) {
 
   const hidden = hideOf(zhi);
   const same = roots(day, zhi);
-  const newRoot = same.length > 0 && !previous.some((p) => roots(day, p.zhi).length);
+  const { lines: links, facts, groups } = branchLinks(previous, gan, zhi);
+  const change = periodChange(previous, current, label, groups);
+  const newRoot = change.firstRoot;
   if (newRoot) {
     headlines.push(zhi + '中有' + same.join('、') + '，日主' + day + '在此得根');
   } else if (same.length) {
@@ -144,28 +126,11 @@ function periodLayer(previous, current, index) {
     headlines.push(gan + '与' + positions(matches, 'gan') + '有合');
     notes.push(matches.length > 1 ? '一干遇多干，不能直接断合化' : '只记五合关系，合化条件另论');
   }
-  const { lines: links, facts, groups, clash, pair } = branchLinks(previous, gan, zhi);
-  // 折叠区先列影响原局的变化，再列其他关系。这里只安排核对顺序，不按条数断强弱。
-  const changes = [];
-  if (newRoot) changes.push(zhi + '中藏' + same.join('、') + '，此前的地支都不藏' + element(day));
-  const monthly = groups.filter((g) => g.kind !== '三刑' && g.branches.includes(previous[1].zhi));
-  for (const g of monthly) {
-    const earlier = [...g.branches].filter((b) => b !== zhi);
-    const source = earlier.every((b) => previous.some((p) => NATAL.includes(p.label) && p.zhi === b))
-      ? '原局已有' : '此前已有';
-    changes.push(source + earlier.join('、') + '，' + label + '加上' + zhi + '，凑齐' + g.kind);
-  }
-  if (clash.length && pair.length) {
-    changes.push(zhi + '冲' + clash[0].zhi + '，也与' + pair[0].zhi + '合，不能据此认定冲已解除');
-  } else if (clash.includes(previous[1])) {
-    changes.push(zhi + '冲月支' + previous[1].zhi);
-  }
-  const focus = changes.join('。');
   if (matches.length) facts.unshift(gan + '与' + positions(matches, 'gan') + '相合');
   if (sources.length) facts.unshift(positions(sources, 'zhi') + (sources.length > 1 ? '均藏' : '藏') + gan);
   if (headlines.length === 1 && links.length) headlines.push(links.shift());
   if (headlines.length === 1) headlines.push(zhi + '中本气为' + hidden[0] + tenGod(day, hidden[0]));
-  return { label, ganZhi: gan + zhi, headline: headlines.join('，'), focus, links, notes, facts, groups };
+  return { label, ganZhi: gan + zhi, headline: headlines.join('，'), focus: change.focus, change, links, notes, facts, groups };
 }
 
 export function analyzePeriods(pillars, selected) {

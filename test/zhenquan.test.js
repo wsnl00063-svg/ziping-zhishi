@@ -250,7 +250,10 @@ test('《论用神成败救应》正官格遇伤透印、杂杀合杀与提纲�
 
   // 提纲遇冲（卯酉冲），另见辰支（酉辰六合）
   const clashWithPair = judgeChart(pillars('乙卯 辛酉 甲辰 己巳'));
-  assert.equal(clashWithPair.status, '有破');
+  // 对照《论刑冲会合解法》酉辰合例，留待核对，不再仅因月支逢冲判破。
+  assert.equal(clashWithPair.status, '待核');
+  assert.equal(clashWithPair.conflict.type, 'relief');
+  assert.ok(!clashWithPair.reasons.includes('提纲被冲'));
   assert.match(clashWithPair.reasons.join(''), /提纲遇冲另见酉辰六合/);
 });
 
