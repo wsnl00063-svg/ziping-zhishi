@@ -698,26 +698,10 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 
 .luck-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  display: block;
   font-size: 13.5px;
   line-height: 1.35;
   white-space: nowrap;
-}
-
-.event-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--cinnabar);
-  flex-shrink: 0;
-}
-
-.luck button[aria-pressed="true"] .event-dot {
-  background: #fff;
 }
 
 .luck-gods {
@@ -1091,83 +1075,6 @@ footer { margin-top: 18px; }
 .zq-disclaimer {
   margin: 12px 0 2px;
   font-size: 12px;
-}
-.events-box .event-lead { margin: 8px 0 10px; }
-.event-form {
-  display: grid;
-  grid-template-columns: 88px 82px minmax(0, 1fr) auto;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.event-form input, .event-form select {
-  padding: 6px 9px;
-  font-size: 13.5px;
-}
-.event-feedback {
-  margin: 0 0 8px;
-  font-size: 12.5px;
-  color: var(--cinnabar);
-}
-.event-list {
-  display: grid;
-  gap: 8px;
-}
-.event-item {
-  background: #fff;
-  border: 1px solid var(--line);
-  padding: 9px 12px;
-}
-.event-item-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-.event-item-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  font-size: 13px;
-}
-.event-item-meta strong {
-  color: var(--cinnabar);
-  font-weight: 600;
-}
-.event-tag {
-  font-size: 11.5px;
-  padding: 1px 7px;
-  border: 1px solid var(--line);
-  background: #fbf4e8;
-  color: var(--ink);
-}
-.event-tag.is-顺遂 { color: var(--wood); border-color: rgba(47, 107, 69, 0.35); background: rgba(47, 107, 69, 0.08); }
-.event-tag.is-坎坷 { color: var(--cinnabar); border-color: rgba(141, 47, 42, 0.35); background: rgba(141, 47, 42, 0.08); }
-.event-tag.is-变动 { color: var(--earth); border-color: rgba(138, 98, 50, 0.35); background: rgba(138, 98, 50, 0.09); }
-.event-period {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.event-item-actions {
-  display: flex;
-  gap: 10px;
-}
-.event-item-text {
-  margin: 6px 0 0;
-  font-size: 13.5px;
-  line-height: 1.65;
-  color: var(--ink);
-}
-.event-cues {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--line);
-}
-@media (max-width: 680px) {
-  .event-form { grid-template-columns: 1fr 1fr; }
-  .event-text-input { grid-column: 1 / -1; }
-  .event-form button { grid-column: 1 / -1; }
 }
 .relation { display: grid; grid-template-columns: 100px 1fr; gap: 12px; margin-top: 10px; font-size: 14px; line-height: 1.7; }
 summary { cursor: pointer; color: var(--cinnabar); font-size: 14px; line-height: 1.75; }

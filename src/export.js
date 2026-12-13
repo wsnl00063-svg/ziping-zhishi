@@ -34,7 +34,7 @@ function formatDayunOverview(dayunList) {
   }).join(' / ');
 }
 
-export function formatChartText({ chart, altChart = null, dayun, year = null, month = null, day = null, hour = null, summary = null, layers, note = '', events = [] }) {
+export function formatChartText({ chart, altChart = null, dayun, year = null, month = null, day = null, hour = null, summary = null, layers, note = '' }) {
   const fourPillars = chart.pillars
     .map((pillar, i) => (i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi))
     .join('  ');
@@ -179,21 +179,6 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
     const text = layer.facts.length ? layer.facts.join('；') : '—';
     lines.push(`${layer.label} · ${layer.ganZhi}：${text}`);
   });
-
-  if (!chart.isClassic && Array.isArray(events) && events.length) {
-    lines.push('', '【实事节点复盘】');
-    events.forEach((ev) => {
-      let period = '';
-      for (const d of chart.dayun || []) {
-        const y = (d.years || []).find((item) => item.year === ev.year);
-        if (y) {
-          period = `（${d.detail ? `大运 ${d.ganZhi}` : '童限'} · 流年 ${y.ganZhi}，${y.age}岁）`;
-          break;
-        }
-      }
-      lines.push(`${ev.year}年${period}｜[${ev.tag}] ${ev.text}`);
-    });
-  }
 
   return lines.join('\n');
 }
