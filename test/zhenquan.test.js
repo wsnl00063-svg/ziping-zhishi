@@ -37,12 +37,15 @@ test('月令被冲则官格有破', () => {
   assert.ok(reading.reasons.includes('提纲被冲'));
 });
 
-test('甲日寅月是建禄，另取透出的食神', () => {
+test('春木建禄，有两处强根，食神透出泄秀，无须另见财星', () => {
   const reading = judgeChart(pillars('丙寅 丙寅 甲子 乙亥'));
   assert.equal(reading.pattern, '建禄格');
   assert.equal(reading.usage, '月令另取');
   assert.equal(reading.usefulGod, '食神');
-  assert.equal(reading.status, '未成');
+  assert.equal(reading.status, '成格');
+  assert.match(reading.path, /春木生火/);
+  const lighter = judgeChart(pillars('丙辰 丙寅 甲午 乙丑'));
+  assert.equal(lighter.status, '未成');
 });
 
 test('建禄透官又透财则成', () => {

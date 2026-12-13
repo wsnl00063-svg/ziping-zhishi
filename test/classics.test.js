@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildClassicChart, defaultSelection } from '../src/chart.js';
-import { CLASSIC_CASES, CLASSIC_GROUPS, classicById } from '../src/classics.js';
+import { CLASSIC_CASES, CLASSIC_GROUPS, classicById, chapterUrl, compareClassic } from '../src/classics.js';
 import { formatChartText } from '../src/export.js';
 import { analyzePeriods } from '../src/relations.js';
 
-test('《子平真诠》26个原著经典命例均可正确构盘、排大运与完整核对', () => {
+test('《子平真诠》26个原著经典命例均可构盘、排大运与导出', () => {
   assert.equal(CLASSIC_CASES.length, 26);
   const seenIds = new Set();
 
@@ -34,7 +34,7 @@ test('《子平真诠》26个原著经典命例均可正确构盘、排大运与
   }
 });
 
-test('原著代表性命例格局、细分支、因败得成、杂格与大运顺逆严格对齐原著', () => {
+test('原著代表性命例格局、细分支、因败得成、杂格与大运顺逆逐项核对', () => {
   // 李参政（论正官）：庚年男命顺行，乙合庚杀（合杀留官）
   const li = buildClassicChart(classicById('guan-li'));
   assert.equal(li.yun.forward, true);
@@ -77,4 +77,41 @@ test('原著代表性命例格局、细分支、因败得成、杂格与大运�
   const hua = buildClassicChart(classicById('za-hua'));
   assert.equal(hua.reading.specialPattern?.kind, 'hua');
   assert.match(hua.reading.specialPattern.label, /丁壬化木格/);
+});
+
+test('逐例比较取用和明确的强弱，导出与页面共用对照结果', () => {
+  for (const example of CLASSIC_CASES) {
+    const chart = buildClassicChart(example);
+    const r = chart.reading;
+    const check = compareClassic(example, r);
+    if (example.chapter === '论杂格') {
+      assert.equal(r.specialPattern?.kind, example.reference.branch, example.title);
+      assert.ok(r.specialPattern.label.includes(example.reference.pattern), example.title);
+    } else {
+      assert.equal(r.pattern, example.reference.pattern, example.title);
+      assert.equal(r.subPattern?.id, example.reference.branch, example.title);
+    }
+    if (example.reference.strength && r.strength.verdict !== '强弱未定') {
+      assert.equal(r.strength.verdict, example.reference.strength, example.title);
+    }
+    const text = formatChartText({ chart, dayun: chart.dayun[0], layers: [] });
+    for (const fragment of [check.state, check.detail, check.actual, chapterUrl(example), example.quote, example.focus]) {
+      assert.ok(text.includes(fragment), example.title + ' ' + fragment);
+    }
+    assert.doesNotMatch(text, /原著摘录|undefined|NaN/);
+    assert.match(chapterUrl(example), /^https:\/\/luckclub\.cn\/bazi\/002\/0\d\d\/$/);
+  }
+});
+
+test('更换书中结论不改变计算，分歧和待核分开显示', () => {
+  const example = classicById('yin-wang');
+  const changed = { ...example, id: 'other', title: '改名', quote: '', focus: '',
+    reference: { pattern: '食神格', branch: 'shi_plain', strength: '偏弱' } };
+  const chart = buildClassicChart(example);
+  const other = buildClassicChart(changed);
+  assert.deepEqual(other.reading, chart.reading);
+  assert.equal(compareClassic(changed, other.reading).state, '有分歧');
+  assert.equal(compareClassic(example, chart.reading).state, '待核对');
+  assert.equal(compareClassic(example, { ...chart.reading, status: '有破' }).state, '有分歧');
+  assert.equal(compareClassic(example, { ...chart.reading, status: '成格' }).state, '取格相符');
 });

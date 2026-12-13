@@ -1,6 +1,6 @@
 import { readingRows } from './structure.js';
 import { beijingNow, buildChart, buildClassicChart, defaultSelection, flowDays, flowHours, hourPosition, liveSolarClock, solarMonthDates } from './chart.js';
-import { CLASSIC_CASES, CLASSIC_GROUPS } from './classics.js';
+import { CLASSIC_CASES, CLASSIC_GROUPS, chapterUrl, compareClassic } from './classics.js';
 import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
@@ -181,7 +181,7 @@ function classicsView() {
   return h('section', { class: 'classics-shell' }, [
     h('details', { class: 'classics-drawer', 'data-classics-drawer': 'true' }, [
       h('summary', {}, `研读《子平真诠》原著经典命例（${CLASSIC_CASES.length} 例）`),
-      h('p', { class: 'note classics-lead' }, '收录沈孝瞻原著各篇经典四柱（不虚构公历生辰），点击任意古例即可直接对照原著评语、48 篇格局核对与大运《取运》推演。'),
+      h('p', { class: 'note classics-lead' }, '选一个命例，看看书里怎么说、程序怎么算。古例只排大运顺序，不推算起运日期。'),
       h('div', { class: 'classics-tabs', 'data-classics-tabs': 'true' }),
       h('div', { class: 'classics-grid', 'data-classics-grid': 'true' })
     ])
@@ -789,6 +789,7 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
 
 function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
   const example = chart.classic;
+  const comparison = compareClassic(example, chart.reading);
   const dayun = chart.dayun[selection.dayun] || chart.dayun[0];
   const layers = analyzePeriods(chart.pillars, [dayun.detail]);
   const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), (node) => node.dataset.section));
@@ -822,8 +823,17 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
         h('strong', {}, `《${example.chapter}》 · ${example.title}`),
         h('span', { class: 'classic-banner-meta' }, `${chart.gender}命 · 大运${chart.yun.forward ? '顺行' : '逆行'} · 古例无公历生辰，专核原局与大运取运`)
       ]),
-      h('blockquote', { class: 'classic-quote' }, example.quote),
-      h('p', { class: 'classic-note' }, `核对看点：${example.focus}`)
+      h('div', { class: 'classic-compare' }, [
+        h('b', {}, '书中大意'), h('span', {}, example.focus),
+        h('b', {}, '程序判断'), h('span', {}, comparison.actual),
+        h('b', { class: 'classic-state' }, comparison.state), h('span', {}, comparison.detail)
+      ]),
+      h('details', { class: 'classic-source', 'data-section': 'source' }, [
+        h('summary', {}, '查看原文和出处'),
+        h('blockquote', { class: 'classic-quote' }, example.quote),
+        h('a', { href: chapterUrl(example), target: '_blank', rel: 'noopener noreferrer' },
+          '《子平真诠·' + example.chapter + '》原文（古籍典藏）')
+      ])
     ]),
     h('div', { class: 'birth-line' }, chart.pillars.map((pillar, i) => h('div', {}, [
       h('span', {}, ['年柱', '月柱', '日柱', '时柱'][i]),
@@ -843,8 +853,8 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
         ]),
         h('div', {}, [
           h('span', {}, '格局初核'),
-          h('b', {}, chart.reading.pattern),
-          h('small', {}, chart.reading.subPattern?.label || chart.reading.specialPattern?.label || chart.reading.status)
+          h('b', {}, chart.reading.specialPattern?.label || chart.reading.pattern),
+          h('small', {}, chart.reading.specialPattern ? '杂格待核' : chart.reading.status)
         ])
       ])
     ]),

@@ -1,3 +1,4 @@
+import { contextualPattern, storeKill } from './pattern-context.js';
 import { assessStrength, monthConflict, primaryChoice, usePath } from './structure.js';
 import { detectSubPattern, evaluateLuckMatch } from './subpattern.js';
 import {
@@ -205,7 +206,8 @@ function settle({ notes, breaks, saves, missing, unseen, soft, monthZhi }) {
     reasons.push('辰戌丑未'.includes(monthZhi) ? '杂气用神要透干' : '用神未透干');
     if (status === '成格') status = '未纯';
   }
-  return { status, reasons: reasons.filter(Boolean) };
+  return { status, reasons: reasons.filter(Boolean),
+    clashWithSupport: saves.length > 0 && breaks.length === 1 && breaks[0] === '提纲被冲' };
 }
 
 // 《论财》 separates 财用伤官, 财用食生, 生官 and 佩印.
@@ -395,7 +397,7 @@ export function judgeChart(pillars) {
     const combines = analyzeStemCombines(pillars);
     const sequenceNotes = analyzeSequence(pattern, usefulGod, stems);
     const tombNotes = analyzeTombClash(pillars, pattern, usefulGod);
-    const phaseGod = analyzePhaseGod(pattern, usefulGod, stems, verdict.reasons);
+    const phaseGod = analyzePhaseGod(pattern, usefulGod, stems, verdict.reasons, extra.branch?.id);
     const purityNotes = extra.purityNotes || [];
     const outerPatternNote = extra.outerEligible
       ? '《论外格用舍》：月令与日主同气且干头未透财官杀食，属“月令无用”，方可进一步核查外格'
@@ -452,7 +454,14 @@ export function judgeChart(pillars) {
         direct[0].gan === '丙' && stems.every(s => ['丙', '壬', '癸'].includes(s.gan))) {
       reading.primaryNote = '巳中丙火透出，戊土留在地支。先取偏财，不能把藏着的七杀当作已经透出。';
     }
+    // 月令受冲与已有制化条件并存，不能只据其中之一下结论。
+    if (conflict?.type === 'direct' && verdict.clashWithSupport &&
+        ['阳刃格', '七杀格', '建禄格'].includes(pattern)) {
+      reading.status = '待核';
+      reading.reasons.push('月支受冲，但原局也有相应的配合。暂不单凭这次冲判断成败。');
+    }
     if (pillars.length < 4) reading.status = '待核';
+    reading.contextBranch = extra.branch || null;
     reading.subPattern = detectSubPattern(reading);
     if (reading.subPattern && !reading.chapters.includes(reading.subPattern.chapter)) {
       reading.chapters.push(reading.subPattern.chapter);
@@ -481,6 +490,19 @@ export function judgeChart(pillars) {
 
   const ben = qi[0];
   const meet = monthMeet(branches);
+  const store = STORE[monthZhi];
+  const context = { strength, stems, branches, qi, direct, meet, store, conflict };
+  const special = contextualPattern(context) || storeKill(context);
+  if (special) {
+    const { item, branch, note, status } = special;
+    const lu = item.god === '比肩';
+    const god = lu ? '食神' : item.god;
+    const visible = stems.find(s => s.god === god);
+    const usage = lu ? '月令另取' : god === '七杀' ? '逆用' : '顺用';
+    return finish(lu ? '建禄格' : god + '格', usage, god,
+      visible ? visible.gan + '透干' : item.gan + '未透',
+      { status, reasons: [note] }, { branch, primaryNote: note });
+  }
   if (meet) {
     const center = hideOf(meet[1])[0];
     const god = tenGod(day, center);
@@ -489,7 +511,6 @@ export function judgeChart(pillars) {
       status: '待核', reasons: ['原局三支齐见，月令参与' + meet + '，须与透干一起看，暂不判成化或改格']
     });
   }
-  const store = STORE[monthZhi];
   const indirect = store && stems.find((s) => s.gan === store);
   if (store && direct.length > 1) {
     return finish('杂气兼透', '待核', '', direct.map((t) => t.gan + t.god).join('、'), {
