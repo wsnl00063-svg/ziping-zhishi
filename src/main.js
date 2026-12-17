@@ -5,7 +5,6 @@ import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
 import { annualForecast, FORTUNE_NOTE } from './fortune.js';
-import { deleteReview, MAX_EXPERIENCE, readReviews, RESULTS, reviewKey, reviewText, saveReview } from './review-log.js';
 import { analyzePeriods } from './relations.js';
 import { analyzeLuckDetailed } from './zhenquan.js';
 import {
@@ -43,7 +42,6 @@ let confirmingClear = false;
 let savedFeedback = { text: '', error: false };
 let formStatusTimer = null;
 let copyStatusTimer = null;
-const reviewDrafts = new Map();
 
 app.append(
   header(),
@@ -280,7 +278,7 @@ function submitForm({ preserveSelection = false } = {}) {
       const mIdx = Math.min(Math.max(0, selection.month || 0), lastChart.dayun[dIdx].years[yIdx].months.length - 1);
       selection = { ...selection, dayun: dIdx, year: yIdx, month: mIdx };
     }
-    // 禁止本地存储时仍允许看盘。记录反馈时单独提示未保存。
+    // 禁止本地存储时仍允许看盘。
     try { localStorage.setItem(LAST_KEY, JSON.stringify(input)); } catch { /* 不影响本次计算 */ }
     error.hidden = true;
     renderClassics();
@@ -924,7 +922,7 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
 function forecastPanel(chart, layers, dayun, year) {
   const report = annualForecast(chart.pillars, chart.reading, layers, year.year);
   if (!report) return h('p', { class: 'note', 'data-no-forecast': 'true' },
-    '时辰不详，暂不推断吉凶。补齐出生时辰后可查看推演和记录反馈。');
+    '时辰不详，暂不推断吉凶。补齐出生时辰后可查看推演。');
   return h('section', { class: 'forecast', 'aria-label': '原局与岁运推演' }, [
     h('h2', { 'data-forecast': 'true' }, report.heading),
     h('p', {}, report.basis),
@@ -946,7 +944,7 @@ function forecastPanel(chart, layers, dayun, year) {
     ]),
     h('details', { 'data-section': 'year-compare' }, [
       h('summary', {}, dayun.detail ? '同运逐年对照' : '起运前逐年对照'),
-      h('div', { class: 'review-actions' }, dayun.years.map((item, index) => {
+      h('div', { class: 'year-options' }, dayun.years.map((item, index) => {
         const yearly = analyzePeriods(chart.pillars, [dayun.detail, item.detail]);
         const { tone } = annualForecast(chart.pillars, chart.reading, yearly, item.year);
         return h('button', {
@@ -958,84 +956,8 @@ function forecastPanel(chart, layers, dayun, year) {
         }, item.year + ' ' + item.ganZhi + ' · ' + tone);
       }))
     ]),
-    reviewPanel(report, reviewKey(lastInput)),
     h('small', {}, FORTUNE_NOTE)
   ]);
-}
-
-function reviewPanel(report, key) {
-  const panel = h('details', { 'data-section': 'review' });
-  let rows;
-  try {
-    rows = readReviews(localStorage, key);
-  } catch {
-    return h('p', { class: 'note' }, '无法读取本机反馈。请检查浏览器存储，本次推演仍可查看。');
-  }
-  const current = () => rows.find(row => row.year === report.year);
-  const draftKey = key + '/' + report.year;
-  const initial = reviewDrafts.get(draftKey) || current();
-  const caption = h('summary');
-  const result = h('select', {}, RESULTS.map(value => h('option', { value }, value)));
-  const experience = h('textarea', {
-    maxlength: MAX_EXPERIENCE, rows: 3, placeholder: '如实记下发生时间、结果和与推测不符的地方。'
-  });
-  result.value = initial?.result || RESULTS[0];
-  experience.value = initial?.experience || '';
-  const history = h('div', { class: 'review-history' });
-  const status = h('div', { role: 'status', class: 'forecast-source' });
-  const draft = () => {
-    reviewDrafts.set(draftKey, { result: result.value, experience: experience.value });
-    status.textContent = '尚未保存，刷新后草稿会丢失。';
-  };
-  result.addEventListener('change', draft);
-  experience.addEventListener('input', draft);
-  const save = h('button', { type: 'button', class: 'btn-sm', onclick: () => {
-    try {
-      rows = saveReview(localStorage, key, report, result.value, experience.value);
-      reviewDrafts.delete(draftKey);
-      refresh();
-      status.textContent = '已保存在本机，原推演已留存。';
-    } catch {
-      status.textContent = '反馈未保存。请检查浏览器存储权限或剩余空间。';
-    }
-  } });
-  const copy = h('button', { type: 'button', class: 'quiet btn-sm', onclick: async () => {
-    const text = rows.map(reviewText).join('\n\n');
-    status.textContent = await copyText(text) ? '已复制本盘历年推演与反馈。' : '复制失败。';
-  } }, '复制历年反馈');
-  function refresh() {
-    caption.textContent = current() ? '核对 ' + report.year + ' 年 · ' + current().result : '记录 ' + report.year + ' 年反馈';
-    save.textContent = current() ? '更新反馈' : '保存推演与反馈';
-    copy.hidden = !rows.length;
-    history.replaceChildren(...rows.map(item => {
-      const remove = h('button', { type: 'button', class: 'quiet btn-sm', onclick: () => {
-        if (!window.confirm('删除 ' + item.year + ' 年的推演与反馈？')) return;
-        try {
-          rows = deleteReview(localStorage, key, item.year);
-          if (item.year === report.year) {
-            reviewDrafts.delete(draftKey);
-            result.value = RESULTS[0];
-            experience.value = '';
-          }
-          refresh();
-          status.textContent = '已删除 ' + item.year + ' 年反馈。';
-        } catch {
-          status.textContent = '未能删除，原记录保留。';
-        }
-      } }, '删除此条');
-      return h('details', { 'data-section': 'review-' + item.year }, [
-        h('summary', {}, item.year + ' 年原推演 · ' + item.result),
-        h('div', { class: 'review-original' }, reviewText(item)), remove
-      ]);
-    }));
-  }
-  refresh();
-  panel.append(caption,
-    h('div', { class: 'review-fields' }, [field('核对结果', result), field('实际经历（选填）', experience)]),
-    h('div', { class: 'review-actions' }, [save, copy]),
-    status, history,
-    h('small', {}, '反馈只存本浏览器，按称呼、出生输入和换日法分开。更新时保留首次推演。复制反馈包含四柱和经历。备份和清空排盘都不含反馈，展开原推演可单独删除。'));
-  return panel;
 }
 
 function zhenquanStatusClass(status) {

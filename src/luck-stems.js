@@ -1,0 +1,308 @@
+import { CLASH, binderOf, element, hideOf, tenGod } from './branches.js';
+import { rootKind } from './structure.js';
+
+// 分支取自月令格局。只列无须再比较两神轻重就能分明的运干，未列的字不自动反取。
+// 每行依次为喜、忌、对应的作用。单字按下方分类，食、伤及官、杀分别处理。
+const STEM_RULES = {
+  guan_cai: ['印', '食伤', '印能护官', '食伤干扰财生官'],
+  guan_yin: ['食伤', '', '印能制食伤，反可取其泄秀'],
+  guan_shang_yin: ['印官', '', '印可制伤护官，官也得助'],
+  cai_guan: ['印', '杀', '印能帮身以任财官', '七杀混官'],
+  cai_shisheng: ['', '官印', '', '官印妨碍食神生财'],
+  cai_peiyin: ['官', '', '官可通财印之气'],
+  cai_shangguan: ['财', '杀', '伤官生财', '财转生杀'],
+  yin_guan_shishang: ['印官', '伤食', '官印相生，印可护官', '食伤再来损官'],
+  yin_sha: ['食伤比劫', '财官', '食伤可制杀，比劫可帮身', '财能坏印助杀，官来则官杀混杂'],
+  yin_sha_shishang: ['印比劫食伤', '官财', '原局以印化杀兼取食伤', '官来混杀，财来坏印'],
+  yin_cai: ['劫官印', '财', '劫可制财，官印可护印', '财再来克印'],
+  yin_guansha: ['食伤比劫印', '官杀财', '可制官杀或扶身', '官杀已经同透，再受助则更杂'],
+  shi_shengcai: ['', '官杀', '', '财转生官杀，食神生财受牵制'],
+  shi_shaying: ['印官杀', '财', '官杀生印，印可化杀', '财克印而生杀'],
+  shi_yin_cai: ['财食伤', '印官杀', '食伤生财，财可制枭护食', '印夺食，官杀又能生印'],
+  sha_shizhi: ['', '官印', '', '官来混杀，印来夺食'],
+  sha_yinhua: ['伤印比劫', '财', '伤能制杀，印比可扶身', '财坏印而助杀'],
+  shang_peiyin: ['官杀印', '财', '官杀生印，印能制伤', '财破护身之印'],
+  shang_shaying: ['印食伤', '官财', '印能化杀，食伤可制杀', '官来混杀，财来损印'],
+  shang_daisha: ['印', '', '印可制伤化杀'],
+  shang_guan: ['财印', '', '财可转伤生官，印可制伤护官'],
+  ren_guan: ['财', '食伤', '财可生官制刃', '食伤削弱制刃的官星'],
+  ren_guansha: ['食伤比劫', '财官', '食伤可制伏，比劫可助身', '官杀并出，再助官杀有碍取清'],
+  lujie_guan_yin: ['财', '杀', '印已护官，财可生官', '七杀混官'],
+  lujie_guan_cai: ['印财', '伤食杀', '印护官，财生官', '食伤损官，七杀混官'],
+  lujie_cai_shishang: ['', '官', '', '禄劫用食伤生财，见官有碍'],
+  lujie_cai_sha: ['食伤', '', '按合杀存财的分支，食伤能生财'],
+  lujie_shishang: ['财', '官', '食伤生财', '食伤与官相克'],
+  lujie_guansha: ['食伤比', '财官印', '食伤制伏或比肩帮身', '官杀并透，助官或制食伤均有碍']
+};
+export const GROUP = {
+  正印: '印', 偏印: '印', 正财: '财', 偏财: '财', 正官: '官', 七杀: '杀',
+  比肩: '比', 劫财: '劫', 食神: '食', 伤官: '伤'
+};
+
+export const GOOD = '偏吉';
+export const BAD = '偏凶';
+
+// 对照《论十干得时不旺失时不弱》。只在根气对比明确时才取轻重，冲根不作稳根。
+// 正偏同类共享五行之根，但干的身份、是否透出仍按实际十神逐一分辨。
+const STEMS = [...'甲乙丙丁戊己庚辛壬癸'];
+export function rootProfile(pillars) {
+  const day = pillars[2].gan;
+  const stable = pillars.filter(p => !pillars.some(q => CLASH[p.zhi] === q.zhi));
+  const visible = pillars.filter((_, i) => i !== 2);
+  const profile = {};
+  const month = hideOf(pillars[1].zhi);
+  const present = [...new Set([...visible.map(p => p.gan), ...month, ...STEMS])];
+  for (const gan of present) {
+    const category = GROUP[tenGod(day, gan)];
+    if (profile[category]) continue;
+    const kinds = stable.map(p => rootKind(gan, p.zhi)).filter(Boolean);
+    const deep = kinds.filter(k => k === '本气' || k === '长生').length;
+    const exposed = visible.some(p => element(p.gan) === element(gan));
+    const disturbed = pillars.some(p => !stable.includes(p) && rootKind(gan, p.zhi));
+    profile[category] = {
+      deep: deep > 0, heavy: deep >= 2 || deep === 1 && exposed && kinds.length >= 2,
+      light: !disturbed && deep === 0 && kinds.length <= 1
+    };
+  }
+  return profile;
+}
+
+// 只以透出的运干查取运条文。支藏不能直接当透干使用。
+export function stemSignal(r, god, profile) {
+  const { pattern, subPattern: sub, evidence: { stems } } = r;
+  const id = sub?.id;
+  const kind = GROUP[god];
+  const has = group => stems.some(s => GROUP[s.god] === group);
+  const sealCount = stems.filter(s => GROUP[s.god] === '印').length;
+  const wealthCount = stems.filter(s => GROUP[s.god] === '财').length;
+  const hit = (tone, reason, chapter = '论行运') => ({ tone, reason, chapter });
+  const chapter = sub?.chapter;
+  const sign = (direction, text) => hit(direction, text, chapter);
+  const weak = r.strength.verdict === '偏弱';
+  const strong = r.strength.verdict === '偏强';
+  if (pattern === '正官格') {
+    if (kind === '官' && has('官') && !has('杀') && id !== 'guan_shang_yin') {
+      return sign(BAD, '原局正官已露，此干再透正官，有重官之忌');
+    }
+    if (kind === '杀' && !has('杀')) return sign(BAD, '月令取官，又遇七杀混官');
+    if (id === 'guan_caiyin' && profile.官.light && !weak && kind === '财') return sign(GOOD, '财印同用而官根轻，财能助官');
+    if (id === 'guan_yin' && weak && profile.官.heavy && '比劫'.includes(kind)) return sign(GOOD, '官重身轻，喜比劫助身');
+    if (id === 'guan_yin' && kind === '财' && !weak && !profile.官.heavy) return sign(GOOD, '印已护官，尚可取财生官');
+    if (id === 'guan_shang' && kind === '财' && !has('财')) return hit(GOOD, '伤官已有，后来的财能转伤生官，按先后类推', '论生克先后分吉凶');
+    if (id === 'guan_daisha') {
+      const rescue = r.phaseGod.candidates.find(c => c.rescueTarget != null && !c.boundBy.length);
+      if (rescue && (rescue.god === '劫财' && '财食伤比劫印'.includes(kind) ||
+          rescue.god === '伤官' && '财食伤'.includes(kind))) {
+        return sign(GOOD, '原有' + rescue.god + '合杀留官，按取清后的配合可行');
+      }
+    }
+    if (god === '伤官' && !sealCount && !has('财') && !has('杀')) return hit(BAD, '伤官克官，原局没有透印制伤');
+    if (id === 'guan_shang_yin' && kind === '财' && sealCount === 1) return hit(BAD, '财克护官的印，伤官少了制约', chapter);
+    if (id === 'guan_yin' && kind === '财' && strong) return hit(GOOD, '印已护官，财能生官', chapter);
+    if (id === 'guan_caiyin' && weak && '印比劫'.includes(kind)) return hit(GOOD, '身轻而得助，有利承接财官', chapter);
+    if (id === 'guan_plain' && '财印'.includes(kind)) return hit(GOOD, kind === '财' ? '财能生官' : '印可护官', '论用神');
+    if (id === 'guan_shang' && kind === '印' && !has('财')) return hit(GOOD, '印能制伤，新增护官条件', '论用神成败救应');
+    if (id === 'guan_daisha' && kind === '杀') return hit(BAD, '原有官杀并见，七杀又透，取清更难', chapter);
+    if (id === 'guan_daisha' && kind === '印' && r.phaseGod.candidates.some(c =>
+        c.rescueTarget != null && c.god === '伤官')) return hit(BAD, '原用伤官合杀，印来制伤，牵制合杀之相', chapter);
+  }
+  if (['正财格', '偏财格'].includes(pattern)) {
+    if (god === '七杀' && id === 'cai_plain' && !has('食')) return hit(BAD, '财转生杀，天干未见食神制杀');
+    if (id === 'cai_guan' && has('食')) {
+      return '印杀'.includes(kind) ? sign(GOOD, '财生官而带食，印可制食，杀来可受食制') : null;
+    }
+    if (id === 'cai_guan' && god === '食神' && !has('印')) return hit(BAD, '原有财生官，另露食神，官食相碍', '论四吉神能破格');
+    if (id === 'cai_plain') {
+      if ('比劫'.includes(kind) && profile.财.light && strong) return hit(BAD, '财轻身重，比劫再来争财', '论用神成败救应');
+      if (kind === '伤' && !profile.财.heavy && stems.some(s =>
+          '比劫'.includes(GROUP[s.god]) && !binderOf(s, stems, r.combines))) {
+        return hit(GOOD, '比劫已透，伤官可化劫生财', '论四凶神能成格');
+      }
+    }
+    if (id === 'cai_peiyin' && kind === '财' && weak && profile.财.heavy && !has('比') && !has('劫')) {
+      return hit(BAD, '身弱赖印相助，财重再来克印', '论财');
+    }
+    if (['cai_hurt','cai_shangguan'].includes(id) && !has('官') && !has('印')) {
+      if (kind === '财') return sign(GOOD, '财带伤官，财能承接伤官所生');
+      if (kind === '杀') return sign(BAD, '财带伤官，遇杀有财转助杀的牵制');
+    }
+    if (id === 'cai_shisheng' && has('印')) {
+      if (kind === '官') return sign(BAD, '财兼食印，官与食神相碍');
+      if (weak && '比劫印'.includes(kind)) return sign(GOOD, '财兼食印，身轻取印比相助');
+      if (profile.财.light && !weak && '财食'.includes(kind)) return sign(GOOD, '财兼食印而财轻，宜助财食');
+      return null;
+    }
+    if (id === 'cai_shisheng' && strong && profile.食.light && !profile.财.heavy && '财食'.includes(kind)) {
+      return sign(GOOD, '日主强，食根轻、财不重，取财食相生');
+    }
+    if (id === 'cai_guan' && '比劫'.includes(kind) && weak) return hit(GOOD, '身轻遇比劫帮身，利于承接财官');
+    if (id === 'cai_guan' && god === '伤官' && !sealCount) return hit(BAD, '伤官克财所生的官，又无印护官', chapter);
+    if (id === 'cai_peiyin' && kind === '印' && weak) return hit(GOOD, '身弱得印生助', chapter);
+    if (id === 'cai_plain' && '食官'.includes(kind)) return hit(GOOD, kind === '食' ? '食神可生财' : '官能制劫护财', '论用神');
+    if (id === 'cai_sha' && has('印') && !has('食') && !has('伤') && !has('官') && '财印'.includes(kind)) {
+      return kind === '印' ? hit(GOOD, '财带杀而透印，得印化杀生身', chapter)
+        : hit(BAD, '财再来克印、助杀', chapter);
+    }
+    if (id === 'cai_sha' && !has('印') && !has('官')) {
+      if (kind === '食') return hit(GOOD, '食神可制杀并生财', chapter);
+      if (r.phaseGod.candidates.some(c => c.rescueTarget != null || c.god === '食神') &&
+          '伤比劫'.includes(kind)) return hit(GOOD, '原有合杀或制杀配合，伤官制杀或比劫助身', chapter);
+    }
+    if (id === 'cai_shisheng' && weak && '比劫'.includes(kind)) return hit(GOOD, '身轻，得比劫相助', chapter);
+  }
+  if (id === 'yin_plain' && kind === '杀' && profile.印.heavy && strong) return hit(BAD, '身印已重，又得杀生印', '论印绶');
+  if (id === 'yin_plain' && kind === '杀' && profile.印.light) return hit(GOOD, '印根轻，七杀生印', '论四凶神能成格');
+  if (id === 'yin_plain' && kind === '财' && profile.印.light) return hit(BAD, '印根轻，财来克印', '论用神成败救应');
+  if (id === 'yin_plain' && strong && profile.印.heavy && '食伤'.includes(kind)) return hit(GOOD, '身印两旺，食伤可泄秀', '论印绶');
+  if (id === 'yin_guan' && kind === '杀') return hit(BAD, '原局用官，七杀又来混官', '论印绶');
+  if (id === 'yin_shishang' && kind === '财') {
+    if (profile.印.light) return sign(BAD, '印轻再遇财，印受克');
+    if (profile.印.deep && !weak) return sign(GOOD, '印有重根，食伤可生财');
+  }
+  if (id === 'yin_use_cai' && kind === '劫') return hit(BAD, '原用财制过重之印，劫财牵制所用的财', '论相神紧要');
+  if (id === 'yin_plain' && god === '正官') return hit(GOOD, '官能生印，补上官印相生的条件', '论用神');
+  if (id === 'yin_shishang' && '食伤杀官'.includes(kind) && !weak) {
+    return kind === '官' ? hit(BAD, '印取食伤泄秀，正官与食伤相碍', chapter)
+      : hit(GOOD, kind === '杀' ? '印格用食伤，见杀可取其制化' : '食伤可泄秀', chapter);
+  }
+  if (id === 'yin_guan' && '食伤财'.includes(kind) && (profile.印.heavy || sealCount >= 2 && r.strength.factors.sealBase.length)) {
+    return hit(GOOD, kind === '财' ? '官露印重，财可调节过重的印' : '官露印重，食伤可泄秀', chapter);
+  }
+  if (id === 'shi_daisha' && kind === '财') {
+    if (profile.食.heavy && profile.杀.light) return sign(GOOD, '食重杀轻，财可泄食助杀');
+    if (profile.杀.deep || !profile.食.heavy) return sign(BAD, '食神制杀，财会转食助杀');
+  }
+  if (id === 'shi_shengcai') {
+    if ('比劫'.includes(kind) && (profile.财.heavy || profile.食.heavy) && !strong) return sign(GOOD, '财食有重根，宜助身');
+    if ('财食'.includes(kind) && profile.财.light && !profile.食.heavy && !weak) return sign(GOOD, '所生之财根轻，食神不重，可助财食');
+  }
+  if (id === 'shi_plain' && kind === '杀' && strong && !has('印')) return hit(GOOD, '身强、食神当令而无财，可成食神制杀的配合', '论食神');
+  if (id === 'shi_daisha' && kind === '印') return hit(GOOD, '食神带杀，印能化杀生身', chapter);
+  if (id === 'shi_daisha' && strong && '食伤'.includes(kind)) return hit(GOOD, '身旺，食伤可制杀', chapter);
+  if (id === 'shi_plain' && (kind === '财' || god === '偏印')) return kind === '财'
+    ? hit(GOOD, '食神有财承接', '论用神') : hit(BAD, '偏印夺食，原局未透财制枭', '论用神成败救应');
+  if (id === 'shi_xiao' && kind === '财') return hit(GOOD, '财可制枭护食', '论用神成败救应');
+  if (id === 'shi_xiao' && god === '偏印') return hit(BAD, '偏印再透，夺食的条件加重', '论用神成败救应');
+  if (id === 'sha_plain' && '食财'.includes(kind)) return kind === '食'
+    ? hit(GOOD, '新增食神制杀的条件', '论用神') : hit(BAD, '财来助杀，原局未见食神制杀', '论用神成败救应');
+  if (['sha_shizhi', 'lujie_sha_shi', 'lujie_sha_cai', 'shi_daisha'].includes(id)) {
+    if (kind === '食' && profile.杀.deep && profile.食.light) return hit(GOOD, '七杀有重根，食神根轻，宜助食制杀', id === 'shi_daisha' ? '论行运' : chapter);
+    if (kind === '杀' && profile.食.deep && profile.杀.light && id !== 'shi_daisha') return sign(GOOD, '食神有重根，七杀根轻，取助杀以平制伏');
+  }
+  if (id === 'sha_shizhi' && kind === '财' && !has('印')) return hit(BAD, '原用食神制杀，新来的财泄食生杀', '论偏官');
+  if (id === 'sha_cai' && kind === '财' && !has('印') && !has('伤') && profile.杀.deep) return hit(BAD, '杀已有根，财又助杀，原局未见食伤制杀', '论用神成败救应');
+  if (id === 'sha_cai' && kind === '食') return hit(GOOD, '原局财助杀，食神补上制杀的条件', '论用神');
+  if (id === 'sha_guan' && weak && '比劫'.includes(kind)) return hit(GOOD, '官杀并见，身轻得比劫帮身', chapter);
+  if (id === 'sha_cai_quyin' && r.phaseGod.candidates.some(c => c.rescueTarget != null &&
+      !c.boundBy.length && binderOf(c, stems, r.combines)?.index === c.rescueTarget)) {
+    if ('食伤财杀'.includes(kind)) return hit(GOOD, '按财去印存食的配合，制杀之食得以保留', chapter);
+    if ('劫印'.includes(kind)) return hit(BAD, '劫可夺财，印可夺食，均动摇去印存食的配合', chapter);
+  }
+  if (id === 'shang_daisha') {
+    if (kind === '财' && profile.伤.heavy && profile.杀.light) return sign(GOOD, '伤重杀轻，财泄伤而助杀');
+    if (kind === '财' && profile.杀.deep) return sign(BAD, '七杀根重，财又助杀');
+    if ('食伤比劫'.includes(kind) && profile.杀.deep) return sign(GOOD, '七杀根重，可制杀或助身');
+  }
+  if (id === 'shang_guan' && '食伤'.includes(kind) && !has('印') && !has('财') && !has('杀')) return sign(BAD, '官伤同见，未见财印护官，食伤又来');
+  if (id === 'shang_caiyin') {
+    if (wealthCount > sealCount && kind === '印') return hit(GOOD, '按透干看，财多带印，此干助印', chapter);
+    if (sealCount > wealthCount && kind === '财') return hit(GOOD, '按透干看，印多带财，此干助财', chapter);
+  }
+  if (id === 'shang_plain' && '印财'.includes(kind)) return hit(GOOD, kind === '财' ? '财可化伤' : '印可制伤', '论用神');
+  if (id === 'shang_shengcai') {
+    const wealthRooted = r.phaseGod.candidates.some(c => c.rooted);
+    if (weak && '印比劫'.includes(kind) && wealthRooted) return hit(GOOD, '身轻而财有根，印比可以帮身', chapter);
+    if (strong && !wealthRooted && '财伤'.includes(kind)) return hit(GOOD, '身强而透财无根，可助伤官生财', chapter);
+  }
+  if (id === 'ren_guan' && profile.官.deep && '印比劫'.includes(kind)) return sign(GOOD, '制刃之官根深，可取印比相助');
+  if (id === 'ren_sha') {
+    if (profile.杀.heavy && '印比劫'.includes(kind)) return sign(GOOD, '制刃之杀有多处根，印比助身');
+    if (profile.杀.light && kind === '财') return hit(GOOD, '制刃之杀根浅，财能助杀', '论阳刃');
+    if (profile.杀.light && kind === '食' && !has('印')) return hit(BAD, '制刃之杀根浅，又遇食神克制', '论行运');
+  }
+  if (id === 'lujie_shishang' && kind === '印' && !profile.食.heavy && !profile.伤.heavy &&
+      stems.filter(s => '食伤'.includes(GROUP[s.god])).length === 1) return sign(BAD, '禄劫所用食伤单透，印来克制');
+  if (id === 'lujie_cai_shishang') {
+    if (profile.财.heavy && (profile.食.deep || profile.伤.deep) && kind === '印') return sign(GOOD, '财食有重根，印能助身');
+    if (profile.财.light && profile.食.light && profile.伤.light) {
+      if (kind === '财') return sign(GOOD, '财食根轻，喜财相助');
+      if ('印比劫'.includes(kind)) return sign(BAD, '财食根轻，印制食伤、比劫争财');
+    }
+  }
+  if (id === 'ren_uncontrolled' && '官杀'.includes(kind)) return hit(GOOD, '原局未见官杀，此干补上制刃的条件', '论用神');
+  if (id === 'ren_guan' && kind === '官' && !r.phaseGod.candidates.some(c => c.rooted)) return hit(GOOD, '制刃的官星无根，此干助官', chapter);
+  if (id === 'ren_sha' && kind === '杀' && !r.phaseGod.candidates.some(c => c.rooted)) return hit(GOOD, '制刃的七杀无根，此干助杀', chapter);
+  if (['lujie_cai', 'lujie_cai_shishang'].includes(id) && '食伤'.includes(kind) &&
+      (id === 'lujie_cai' || (strong && !r.phaseGod.candidates.some(c => c.rooted)))) {
+    return hit(GOOD, '食伤可化劫生财');
+  }
+  if (id === 'lujie_sha' && kind === '食' && !has('印')) return hit(GOOD, '禄劫透杀，新见食神制伏', '论用神成败救应');
+  if (id === 'lujie_guan' && '财印'.includes(kind)) return hit(GOOD, kind === '财' ? '财能生官' : '印可护官', '论用神成败救应');
+  if (id === 'lujie_guan' && god === '伤官') return hit(BAD, '用官而遇伤，原局未见印护');
+  const rule = STEM_RULES[id];
+  if (rule && rule[0].includes(kind)) return hit(GOOD, rule[2], chapter);
+  if (rule && rule[1].includes(kind)) return hit(BAD, rule[3], chapter);
+
+  // 取运篇没有直接规定时，检查本层是否补足正文的成败、救应或带忌条件。
+  // 不把「不忌」「无碍」反推成吉，也不以十神名字单独定向。
+  if (pattern === '正官格') {
+    if (kind === '伤' && !sealCount && id === 'guan_shang') return hit(BAD, '原有伤官又透，未见印护', '论行运');
+    if (kind === '印' && id === 'guan_yin' && weak) return sign(GOOD, '官格佩印，身轻得印相助');
+  }
+  if (['正财格','偏财格'].includes(pattern)) {
+    if (kind === '杀' && !has('食') && !has('印') && !['cai_shisheng','cai_guan'].includes(id) &&
+        !r.phaseGod.candidates.some(c => c.rescueTarget != null)) return hit(BAD, '财格无食神制杀，财转而生杀', '论行运');
+    if (kind === '官' && has('伤') && !has('印') && !has('杀')) return sign(BAD, '财带伤官，所来正官受伤');
+    if (kind === '官' && has('杀') && !has('食') && !r.phaseGod.candidates.some(c => c.rescueTarget != null)) {
+      return hit(BAD, '财已带杀，再透官使官杀相杂', '论财');
+    }
+    if (kind === '印' && id === 'cai_plain' && weak && !has('财')) return hit(GOOD, '财格身轻，新见印绶帮身，未见明财紧贴', '论财');
+    if ('比劫'.includes(kind) && !has('食') && !has('伤') && !has('官') && !has('杀') &&
+        (has('比') || has('劫')) && profile.财.light) return hit(BAD, '财根轻，原有比劫又得助，未见食伤或官制护', '论用神成败救应');
+    if (kind === '财' && id === 'cai_peiyin' && !has('官') && !has('劫') && profile.印.light) {
+      return hit(BAD, '财格所佩之印根轻，再遇财克印', '论相神紧要');
+    }
+    if (kind === '伤' && id === 'cai_plain' && profile.财.heavy && !has('劫') && !has('比')) {
+      return hit(BAD, '财旺无劫，再见伤官有碍生官', '论财');
+    }
+  }
+  if (['正印格','偏印格'].includes(pattern)) {
+    if (kind === '财' && id === 'yin_plain' && strong && profile.印.heavy && profile.财.light) return hit(GOOD, '身强印重，根轻之财可减其过', '论印绶');
+    if (kind === '杀' && id === 'yin_cai' && !has('劫')) return hit(BAD, '印财相见，再透杀则财既损印又生杀', '论用神因成得败因败得成');
+    if (kind === '财' && id === 'yin_guan_shishang' && !has('劫') && !profile.印.heavy) {
+      return hit(BAD, '印制食伤以护官，财来牵制护官之印', '论相神紧要');
+    }
+    if (kind === '财' && id === 'yin_guan' && profile.印.light && !has('劫')) return hit(BAD, '印轻而财克印，未见劫财护印', '论用神成败救应');
+    if (kind === '印' && id === 'yin_guan' && weak) return hit(GOOD, '官印相生，身轻得印助身', '论行运');
+    if ('食伤'.includes(kind) && weak && profile.印.light && ['yin_shishang','yin_plain'].includes(id)) {
+      return hit(BAD, '印浅身轻，再遇食伤加重泄身', '论印绶');
+    }
+  }
+  if (pattern === '食神格') {
+    if (god === '偏印' && id === 'shi_shengcai' && profile.财.light) return hit(BAD, '食神生财，财根轻，遇枭夺食', '论用神成败救应');
+    if (id === 'shi_plain' && weak && '比劫'.includes(kind)) return hit(GOOD, '食神泄身，日主偏弱而得同类相助', '论用神');
+    if (id === 'shi_xiao' && kind === '杀' && !has('财') && profile.印.deep) return hit(GOOD, '食逢枭，遇杀可转取杀印相生', '论用神成败救应');
+    if (id === 'shi_shaying' && '食伤'.includes(kind) && strong) return sign(GOOD, '食用杀印，身旺仍可取食伤泄秀');
+  }
+  if (pattern === '七杀格') {
+    if (kind === '官' && !has('官')) return hit(BAD, '月令七杀又遇正官，官杀混杂，须有去留', '论偏官');
+    if (id === 'sha_guan' && kind === '食' && profile.食.light) return sign(GOOD, '杀带正官，原局食轻，新食可助制杀');
+    if (id === 'sha_guan' && kind === '印' && has('食') && !has('财')) return sign(BAD, '杀带官，印来克制原有食神，制杀之神受损');
+    if (id === 'sha_quguan' && kind === '印') return sign(BAD, '去官所用的伤官受印克制，妨碍取清');
+    if (kind === '印' && id === 'sha_plain' && weak && profile.杀.deep) return hit(GOOD, '杀重身轻，印可化杀生身', '论偏官');
+    if (id === 'sha_cai' && kind === '杀' && !has('伤') && !has('印')) return hit(BAD, '财已助杀，杀再透而未见制化', '论用神成败救应');
+  }
+  if (pattern === '伤官格') {
+    if (kind === '杀' && id === 'shang_shengcai' && !has('印') && !has('食')) return hit(BAD, '伤官生财，又透杀受财所生', '论用神成败救应');
+    if (kind === '官' && id === 'shang_plain' && r.strength.self !== '金') return hit(BAD, '伤官见官，未见财印解救', '论用神成败救应');
+  }
+  if (pattern === '阳刃格' && id === 'ren_guan' && kind === '杀') return hit(BAD, '原以正官制刃，杀来并出，需要另取清', '论阳刃');
+  if (['建禄格','月劫格'].includes(pattern)) {
+    if (id === 'lujie_sha' && kind === '财' && !has('食') && !has('伤')) return hit(BAD, '禄劫透杀未见制伏，财又助杀', '论建禄月劫');
+    if (id === 'lujie_sha' && kind === '印' && !has('伤')) return hit(BAD, '禄劫见杀印而无财官，未见食伤制伏', '论用神成败救应');
+    if (id === 'lujie_cai' && '比劫'.includes(kind) && !profile.财.deep) return hit(BAD, '禄劫用财，财根未厚，又遇比劫而无食伤转化', '论建禄月劫');
+    if (id === 'lujie_cai' && kind === '杀') return hit(BAD, '用财又见杀，缺少合制则财转助杀', '论建禄月劫');
+    if (id === 'lujie_guan' && kind === '杀') return hit(BAD, '禄劫用官，七杀相乘而未见取清', '论建禄月劫');
+  }
+  return null;
+}

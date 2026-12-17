@@ -819,38 +819,24 @@ footer { margin-top: 18px; }
 .forecast-observation strong { color: var(--cinnabar); }
 .forecast small, .forecast-source { display: block; margin-top: 5px; font-size: 13px; color: var(--muted); }
 .forecast-source a { display: inline-block; color: var(--cinnabar); text-underline-offset: 3px; }
-.forecast [data-section="year-compare"] .review-actions {
+.forecast [data-section="year-compare"] .year-options {
   display: grid;
+  gap: 8px;
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .forecast [data-section="year-compare"] button { padding: 9px 3px; }
-.review-fields { display: grid; align-items: start; grid-template-columns: 10em 1fr; gap: 12px; margin: 10px 0; }
-.review-fields textarea {
-  background: var(--sheet);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  font: inherit;
-  font-size: 16px;
-  padding: 10px;
-  resize: vertical;
-  width: 100%;
-}
-.review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.review-actions button[aria-pressed="true"] { border-color: var(--cinnabar); color: var(--cinnabar); font-weight: 600; }
-.review-history { margin: 6px 0; }
-.review-original { white-space: pre-wrap; margin: 10px 0; font-size: 14px; }
+.year-options button[aria-pressed="true"] { border-color: var(--cinnabar); color: var(--cinnabar); font-weight: 600; }
 @media (max-width: 850px) {
-  .forecast [data-section="year-compare"] .review-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .forecast [data-section="year-compare"] .year-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 580px) {
   .forecast h2 { font-size: clamp(16px, 4.8vw, 20px); }
-  .forecast [data-section="year-compare"] .review-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .forecast [data-section="year-compare"] .year-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .forecast [data-section="year-compare"] button { font-size: 13px; padding: 10px 0; }
-  .review-fields { grid-template-columns: minmax(0, 1fr); }
   .forecast { padding-left: 10px; }
 }
-@media print {
-  .forecast [data-section="review"] { display: none; }
+@media (max-width: 350px) {
+  .forecast [data-section="year-compare"] .year-options { grid-template-columns: 1fr; }
 }
 .relations { margin-top: 14px; }
 .zhenquan-box { margin-top: 14px; }

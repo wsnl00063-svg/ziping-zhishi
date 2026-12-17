@@ -4,7 +4,6 @@ import { judgeChart } from '../src/zhenquan.js';
 import { analyzePeriods } from '../src/relations.js';
 import { chapterUrl } from '../src/classics.js';
 import { annualForecast, forecastText } from '../src/fortune.js';
-import { deleteReview, readReviews, reviewKey, reviewText, saveReview } from '../src/review-log.js';
 
 const columns = text => text.split(' ').map(ganZhi =>
   ganZhi === '童限' ? null : { ganZhi, gan: ganZhi[0], zhi: ganZhi[1] });
@@ -48,6 +47,133 @@ test('年月已有逆序但后者不在时，重复和交错也不冒充正文�
     assert.match(r.sequence.note, /仅见于年月|同类重见/);
     assert.equal(predict(natal).rows[0].tone, '暂不定向');
   }
+});
+
+// 以下只变换要核对的字，不为构造例虚设具体出生日期。
+const yearly = (birth, step) => predict(birth, step.includes(' ') ? step : '童限 ' + step).rows.at(-1);
+
+test('官露重见官、杀与行申支分别取证，不能把申当透庚', () => {
+  const natal = '甲子 辛酉 甲午 戊午';
+  const branch = yearly(natal, '甲申');
+  assert.equal(branch.tone, '偏吉');
+  assert.match(branch.reason, /辛.*添本气根/);
+  assert.doesNotMatch(branch.reason, /混官|七杀/);
+  assert.match(yearly(natal, '庚午').reason, /混官/);
+  assert.match(yearly(natal, '辛巳').reason, /重官/);
+  assert.equal(yearly(natal, '辛巳').tone, '偏凶');
+});
+
+test('食神带杀见财，核食杀根气，食重杀轻才反取财', () => {
+  const heavy = yearly('庚申 甲申 戊辰 戊午', '壬戌');
+  const ordinary = yearly('庚午 甲申 戊辰 戊午', '壬戌');
+  assert.equal(heavy.tone, '偏吉');
+  assert.match(heavy.reason, /食重杀轻/);
+  assert.equal(ordinary.tone, '偏凶');
+  assert.match(ordinary.reason, /助杀/);
+});
+
+test('合伤可存官，合官有碍，争合不能假定取清', () => {
+  const save = yearly('甲子 丁酉 甲辰 辛未', '壬寅');
+  assert.equal(save.tone, '偏吉');
+  assert.match(save.reason, /合伤存官/);
+  assert.equal(yearly(plain, '丙午').tone, '偏凶');
+  assert.equal(yearly('甲子 丁酉 甲辰 丁未', '壬寅').pending, '干合');
+  assert.equal(yearly('庚寅 乙酉 甲子 戊辰', '庚子').tone, '暂不定向');
+});
+
+test('见合需分合杀存财、合杀留官与牵住相神', () => {
+  assert.match(yearly('庚戌 乙酉 丁未 癸卯', '戊午').reason, /合杀存财/);
+  assert.match(yearly('庚寅 乙酉 甲子 戊辰', '戊申').reason, /劫财合杀留官/);
+  assert.equal(yearly('庚戌 庚辰 己巳 辛未', '乙亥 丙申').tone, '偏凶');
+});
+
+test('原有冲逢六合，新会又可牵走解冲的一支', () => {
+  const saved = yearly('乙亥 辛酉 甲卯 戊午', '戊戌');
+  assert.equal(saved.tone, '偏吉');
+  assert.match(saved.reason, /卯戌六合/);
+  const lost = yearly('庚戌 己卯 丁酉 丙午', '甲寅');
+  assert.equal(lost.tone, '偏凶');
+  assert.match(lost.reason, /寅午戌.*月令再受冲/);
+});
+
+test('两重月支先遇一冲，补第二重冲时再核', () => {
+  const birth = '壬子 壬子 甲戌 壬申';
+  assert.equal(yearly(birth, '丙午').tone, '暂不定向');
+  const dual = yearly(birth, '丙午 丙午');
+  assert.equal(dual.tone, '偏凶');
+  assert.match(dual.reason, /第二重冲/);
+});
+
+test('同是辰戌冲，土官透与辰中壬水为官分开，开库本身不能判吉', () => {
+  const earth = yearly('戊寅 丙辰 癸巳 庚申', '庚戌');
+  assert.match(earth.reason, /土正官.*四库冲动/);
+  assert.equal(earth.tone, '暂不定向');
+  const water = yearly('壬子 庚辰 丁巳 甲寅', '庚戌');
+  assert.equal(water.tone, '偏凶');
+  assert.ok(water.chapters.includes('论墓库刑冲之说'));
+});
+
+test('原有午，寅运戌年三支全才按火动伤官，不把半合视作全局', () => {
+  const birth = '乙亥 辛酉 甲午 甲子';
+  const complete = yearly(birth, '甲寅 壬戌');
+  assert.equal(complete.tone, '吉凶并见');
+  assert.match(complete.reason, /寅午戌.*伤官由藏转动/);
+  assert.doesNotMatch(yearly(birth, '甲子 壬戌').reason, /火局/);
+  assert.equal(yearly(birth, '甲子 壬戌').tone, '偏吉');
+});
+
+test('月令成组须有透干配合，同一组不在后来重报', () => {
+  const birth = '己酉 丁丑 丙申 庚寅';
+  assert.match(yearly(birth, '丙子 丁巳').reason, /巳酉丑.*透财/);
+  assert.doesNotMatch(yearly(birth, '丁巳 丁巳').reason, /补齐/);
+  assert.equal(yearly(plain, '丁丑').pending, '会局');
+});
+
+test('杂气兼透分别核对，方向相同才给共识，不回写原盘', () => {
+  const birth = '壬申 丁未 辛丑 己亥';
+  const same = yearly(birth, '乙亥');
+  assert.equal(same.tone, '偏凶');
+  assert.match(same.reason, /分别推演均偏凶/);
+  assert.equal(yearly(birth, '甲申').pending, '分支未合');
+  assert.equal(predict(birth, '童限 乙亥').rows[0].tone, '暂不定向');
+});
+
+test('运中透清可以作为流年的条件，童限无上层可借，不回填先前运', () => {
+  const birth = '庚戌 庚辰 己巳 辛未';
+  const withLuck = yearly(birth, '乙亥 甲午');
+  assert.match(withLuck.reason, /运中透清的七杀/);
+  assert.equal(withLuck.tone, '偏凶');
+  assert.equal(yearly(birth, '甲午').tone, '暂不定向');
+  assert.deepEqual(predict(birth, '乙亥 甲午').rows.slice(0,2), predict(birth, '乙亥 壬子').rows.slice(0,2));
+});
+
+test('用官遇争合时，别处得根、会局都不能掩盖去留未明', () => {
+  for (const [birth, step] of [
+    ['壬申 甲辰 丁卯 丙午', '壬寅 丁亥'],
+    ['甲戌 己巳 壬戌 庚戌', '戊辰 甲申'],
+    ['己巳 乙亥 乙酉 庚辰', '庚午 乙丑'],
+    ['戊子 癸亥 丙辰 甲午', '戊午 戊寅'],
+    ['辛巳 甲午 丁未 壬寅', '壬辰 丁酉']
+  ]) {
+    const row = yearly(birth, step);
+    assert.equal(row.tone, '暂不定向');
+    assert.equal(row.pending, '干合');
+  }
+});
+
+test('四库冲动须另有合杀留官等证据才可取利，被合的劫财不算独立救应', () => {
+  const saved = yearly('戊寅 壬戌 癸丑 己未', '乙丑 甲辰');
+  assert.equal(saved.tone, '偏吉');
+  assert.match(saved.reason, /合杀留官.*土正官已透/);
+  assert.equal(yearly('己巳 甲戌 乙未 戊寅', '戊寅 丙辰').tone, '暂不定向');
+});
+
+test('禄劫不套正官格，新增配合与原局分列', () => {
+  const birth = '壬戌 甲辰 甲子 乙丑';
+  const r = yearly(birth, '壬寅 辛巳');
+  assert.equal(r.tone, '偏吉');
+  assert.match(r.reason, /只就本层.*禄劫新透官/);
+  assert.equal(judgeChart(columns(birth)).subPattern, null);
 });
 
 test('巳酉丑会支不套正官顺序，干支交错不反改月令', () => {
@@ -119,61 +245,13 @@ test('月令三合和冲合并见须留待判断，单一月冲与合官判断�
   assert.match(predict(plain, '童限 丙午').rows.at(-1).reason, /正官相合/);
 });
 
-test('缺时、估时、古例姓名和反馈不进入个人推演', () => {
+test('缺时、估时和古例姓名不进入个人推演', () => {
   const p = columns(plain);
   const r = judgeChart(p);
   const layers = analyzePeriods(p, columns('童限 丁未'));
-  assert.deepEqual(annualForecast(p, { ...r, name: '匿名', classic: { focus: '偏吉' }, feedback: '符合' }, layers, 2027), predict());
+  assert.deepEqual(annualForecast(p, { ...r, name: '匿名', classic: { focus: '偏吉' } }, layers, 2027), predict());
   p[3].estimated = true;
   assert.equal(annualForecast(p, r, layers, 2027), null);
   assert.equal(annualForecast(p.slice(0, 3), r, layers, 2027), null);
   assert.equal(annualForecast(columns(plain), judgeChart(p), layers, 2027), null);
-});
-
-function memory() {
-  const data = new Map();
-  return {
-    getItem: k => data.get(k) ?? null,
-    setItem: (k, v) => data.set(k, v),
-    removeItem: k => data.delete(k)
-  };
-}
-const input = { name: '甲', year: 1990, month: 1, day: 27, hour: 23, minute: 30, sect: 2, yunSect: 1 };
-const key = reviewKey(input);
-test('反馈按人、出生输入、换日法和年份分开，不参与后续推演', () => {
-  const store = memory();
-  const report = predict();
-  saveReview(store, key, report, '不符合', '实际按期完成');
-  for (const diff of [{ sect: 1 }, { name: '乙' }, { gender: 'female' }, { day: 28 }, { minute: 29 }]) {
-    assert.deepEqual(readReviews(store, reviewKey({ ...input, ...diff })), []);
-  }
-  assert.deepEqual(predict(), report);
-  saveReview(store, key, predict(plain, '童限 戊申', 2028), '待验证', '');
-  assert.deepEqual(readReviews(store, key).map(x => x.year), [2028, 2027]);
-  assert.equal(deleteReview(store, key, 2027)[0].year, 2028);
-  deleteReview(store, key, 2028);
-  assert.equal(store.getItem(key), null);
-});
-
-test('更新只改核对结果与经历，保留首次推演、时间和未命中反馈', () => {
-  const store = memory();
-  const original = predict();
-  const now = new Date('2026-12-15T10:00:00Z');
-  saveReview(store, key, original, '待验证', '', now);
-  const rows = saveReview(store, key, { ...original, prediction: '后来的推测' }, '不符合', ' 未发生 ');
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].date, now.toISOString());
-  assert.equal(rows[0].original, '四柱　' + plain + '\n' + forecastText(original));
-  assert.match(reviewText(rows[0]), /不符合[\s\S]*未发生/);
-  assert.doesNotMatch(reviewText(rows[0]), /后来的推测/);
-});
-
-test('损坏或禁用存储、无效选项不写入，不静默覆盖反馈', () => {
-  const store = memory();
-  assert.throws(() => saveReview(store, key, predict(), '未知', ''));
-  store.setItem(key, '[{}]');
-  assert.throws(() => saveReview(store, key, predict(), '符合', ''));
-  assert.equal(store.getItem(key), '[{}]');
-  assert.throws(() => deleteReview(store, key, 2027));
-  assert.throws(() => saveReview({ ...memory(), setItem() { throw Error('空间不足'); } }, key, predict(), '符合', ''), /空间不足/);
 });
