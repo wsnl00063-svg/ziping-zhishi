@@ -141,6 +141,9 @@ test('复制文本有原局强弱与格局依据，不输出重复的岁运摘�
   const complete = makeExport(input);
   const partial = makeExport({ ...input, unknownHour: true });
   assert.match(complete, /强弱依据　/);
+  assert.match(complete, /【原局与岁运推演】[\s\S]*现实推测（待验证）[\s\S]*依据　《论/);
+  assert.doesNotMatch(complete, /实际经历|核对结果/);
+  assert.doesNotMatch(partial, /【原局与岁运推演】|现实推测|偏吉|偏凶/);
   assert.match(partial, /强弱未定　缺少时柱/);
   assert.match(partial, /初核：待核/);
   assert.doesNotMatch(partial.split('强弱依据　')[1].split('\n')[0], /时支|时干/);

@@ -120,30 +120,72 @@ export function analyzePurity(exposedItems) {
 }
 
 // 三、《论生克先后分吉凶》：按年(0) → 月(1) → 时(3) 真实顺序核对生克先后
-export function analyzeSequence(pattern, usefulGod, stems) {
-  const kind = usefulGod || pattern.replace('格', '');
+export function sequenceEvidence(pattern, stems, day, month) {
+  const kind = pattern.replace('格', '');
+  const describe = list => list.map(s => s.label + s.gan + s.god).join('、');
+  const result = (list, note, direction, direct) => ({
+    explanation: note,
+    positions: describe(list),
+    note: '《论生克先后分吉凶》：' + describe(list) + '，' + note,
+    direction, source: direct ? '正文同例' : '同格类推'
+  });
+  // 篇末另以月干是否隔开两干为断。只比正文点明的日干、月支及干位。
+  if (stems.length === 3) {
+    const order = stems.map(s => s.gan).join('');
+    const position = (note, direction) => result(stems, note, direction, true);
+    if (day === '丙' && month === '寅') {
+      if (order === '癸甲戊') return position('甲隔在癸戊之间，官能生印，戊难越甲合癸', '偏吉');
+      if (['戊癸甲', '癸戊甲', '甲癸戊'].includes(order)) return position('戊癸之间没有甲阻隔，食神合官，官生印受阻', '偏凶');
+    }
+    if (day === '丙' && month === '酉') {
+      if (order === '癸辛己') return position('辛财居中，己伤官难以越财克癸官', '偏吉');
+      if (['癸己辛', '己癸辛', '辛癸己', '辛己癸'].includes(order)) return position('癸己之间没有辛财隔开，伤官直接克官', '偏凶');
+    }
+    if (day === '辛' && month === '申') {
+      if (order === '壬戊丙') return position('戊印居中，壬伤官难以越印克丙官', '偏吉');
+      if (['丙壬戊', '戊丙壬'].includes(order)) return position('戊印未隔在壬丙之间，壬伤官能克丙官', '偏凶');
+    }
+  }
   // 只按确实出现的干排序。年、月两干也能分先后，排在后面不等于在时柱。
-  function compare(left, right, before, after) {
+  function compare(left, right, before, after, example, pair) {
     const a = stems.filter(s => left.includes(s.god));
     const b = stems.filter(s => right.includes(s.god));
-    if (!a.length || !b.length) return [];
+    if (!a.length || !b.length) return null;
     const earlier = (x, y) => x.every(s => y.every(t => s.index < t.index));
     const note = earlier(a, b) ? before : earlier(b, a) ? after : '';
-    if (!note) return [];
-    const positions = [...a, ...b].sort((x, y) => x.index - y.index)
-      .map(s => s.label + s.gan + s.god).join('、');
-    return [`《论生克先后分吉凶》：${positions}，${note}`];
+    const ordered = [...a, ...b].sort((x, y) => x.index - y.index);
+    const direct = example && a.length === 1 && b.length === 1 && a[0].gan + b[0].gan === pair;
+    // 四个反例都写到时干，不能把年月二干或反复交错的排列套成反例。
+    if (!note || ordered.length > 2) {
+      return result(ordered, (note ? note + '。' : '') + '同类重见，不能按一前一后定向', '', false);
+    }
+    if (note === after && a[0].index !== 3) {
+      return result(ordered, note + '。仅见于年月，不套用原书后者在时的反例', '', false);
+    }
+    return result(ordered, note, stems.length === 3 ? (note === before ? '偏吉' : '偏凶') : '', direct);
   }
 
   if (kind === '正官') return compare(['伤官'], WEALTH,
-    '伤官在先、财星在后，后财可解伤生官', '财星在先、伤官在后，核对财生官与伤官克官的先后');
+    '伤官在先、财星在后，后财可解伤生官', '财星在先、伤官在后，财生官与伤官克官先后出现', day === '甲' && month === '酉', '丁戊');
   if (RESOURCE.includes(kind)) return compare(WEALTH, RESOURCE,
-    '财先印后，核对后印能否生身', '印先财后，核对后财能否克印及有无制护');
-  if (kind === '食神') return compare(['偏印'], WEALTH,
-    '枭先财后，后财可制枭护食', '财先枭后，核对偏印与食神的位置及财能否制枭');
+    '财先印后，后印仍可生身', '印先财后，后财有克印之势', day === '甲' && month === '子', '己癸');
+  // 壬日寅月甲、丙并透时主次未定，只说明以甲食为用的条件分支。
+  const foodOption = pattern === '多干并透' && day === '壬' && month === '寅' &&
+    ['甲', '丙', '庚'].every(gan => stems.some(s => s.gan === gan));
+  if (kind === '食神' || foodOption) {
+    const prefix = foodOption ? '若用甲食，' : '';
+    return compare(['偏印'], WEALTH, prefix + '枭先财后，后财可制枭护食',
+      prefix + '财先枭后，后枭有夺食之势', day === '壬', '庚丙');
+  }
   if (kind === '七杀') return compare(WEALTH, ['食神'],
-    '财先食后，先财助杀而后食制杀，先后有情', '食先财后，后财泄食党杀须加审辨');
-  return [];
+    '财先食后，先财助杀而后食制杀，先后有情', '食先财后，后财泄食而转助七杀', day === '己' && month === '卯', '癸辛');
+  return null;
+}
+
+// 保留原有取证接口，取用十神不能替代月令格名。
+export function analyzeSequence(pattern, usefulGod, stems) {
+  const result = sequenceEvidence(pattern, stems);
+  return result ? [result.note] : [];
 }
 
 // 四、《论用神配气候得失》：独立核对四季气候与原局调候用字

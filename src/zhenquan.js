@@ -16,7 +16,7 @@ import {
   analyzeLuckDetailed,
   analyzePhaseGod,
   analyzePurity,
-  analyzeSequence,
+  sequenceEvidence,
   analyzeStemCombines,
   analyzeTombClash
 } from './zhenquan-rules.js';
@@ -206,7 +206,7 @@ function settle({ notes, breaks, saves, missing, unseen, soft, monthZhi }) {
     reasons.push('辰戌丑未'.includes(monthZhi) ? '杂气用神要透干' : '用神未透干');
     if (status === '成格') status = '未纯';
   }
-  return { status, reasons: reasons.filter(Boolean),
+  return { status, reasons: reasons.filter(Boolean), saves, breaks,
     clashWithSupport: saves.length > 0 && breaks.length === 1 && breaks[0] === '提纲被冲' };
 }
 
@@ -397,7 +397,8 @@ export function judgeChart(input) {
   function finish(pattern, usage, usefulGod, usefulState, verdict, extra = {}) {
     const meta = PATTERN_META[pattern] || { chapters: ['论用神', '论行运'], luckGuide: [] };
     const climate = analyzeClimate(pillars, pattern);
-    const sequenceNotes = analyzeSequence(pattern, usefulGod, stems);
+    const sequence = sequenceEvidence(pattern, stems, day, monthZhi);
+    const sequenceNotes = sequence ? [sequence.note] : [];
     const tombNotes = analyzeTombClash(pillars, pattern, usefulGod);
     const purityNotes = extra.purityNotes || [];
 
@@ -421,11 +422,14 @@ export function judgeChart(input) {
       evidence,
       status: verdict.status,
       reasons: verdict.reasons,
+      saves: partial ? [] : verdict.saves || [],
+      breaks: partial ? [] : verdict.breaks || [],
       chapters: Array.from(chapterSet),
       luckGuide: partial ? [] : meta.luckGuide,
       climate,
       combines,
       purityNotes,
+      sequence,
       sequenceNotes,
       tombNotes,
       wealth: WEALTH.includes(usefulGod) || usefulGod === '财星',

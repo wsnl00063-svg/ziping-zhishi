@@ -1,5 +1,6 @@
 import { chapterUrl, compareClassic } from './classics.js';
 import { readingRows } from './structure.js';
+import { annualForecast, forecastText } from './fortune.js';
 import { evaluateLuckMatch } from './subpattern.js';
 import { evaluateSpecialLuck } from './zhenquan-advanced.js';
 
@@ -116,6 +117,10 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
   }
   if (chart.reading) {
     const r = chart.reading;
+    if (!chart.isClassic && year) {
+      const report = annualForecast(chart.pillars, r, layers, year.year);
+      if (report) lines.push('', '【原局与岁运推演】', forecastText(report));
+    }
     const chapters = (r.chapters || []).map((c) => `《${c}》`).join('、');
     lines.push(
       '',

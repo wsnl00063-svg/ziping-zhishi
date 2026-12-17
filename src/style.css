@@ -801,6 +801,57 @@ footer { margin-top: 18px; }
 .period-nav button { border-color: var(--line); padding: 7px 12px; font-size: 14px; }
 .reference { border-top: 1px solid var(--line); padding: 10px 0; }
 .full-chart[open] summary { margin-bottom: 12px; }
+.forecast {
+  margin: 12px 0 18px;
+  border-left: 3px solid var(--cinnabar);
+  padding: 4px 0 4px 16px;
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.forecast h2 {
+  margin: 0;
+  color: var(--cinnabar);
+  font: 600 21px/1.6 "Songti SC", "Noto Serif CJK SC", serif;
+}
+.forecast p { margin: 4px 0; }
+.forecast summary { font-size: 14px; padding: 4px 0; }
+.forecast-observation strong { color: var(--cinnabar); }
+.forecast small, .forecast-source { display: block; margin-top: 5px; font-size: 13px; color: var(--muted); }
+.forecast-source a { display: inline-block; color: var(--cinnabar); text-underline-offset: 3px; }
+.forecast [data-section="year-compare"] .review-actions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.forecast [data-section="year-compare"] button { padding: 9px 3px; }
+.review-fields { display: grid; align-items: start; grid-template-columns: 10em 1fr; gap: 12px; margin: 10px 0; }
+.review-fields textarea {
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: 16px;
+  padding: 10px;
+  resize: vertical;
+  width: 100%;
+}
+.review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.review-actions button[aria-pressed="true"] { border-color: var(--cinnabar); color: var(--cinnabar); font-weight: 600; }
+.review-history { margin: 6px 0; }
+.review-original { white-space: pre-wrap; margin: 10px 0; font-size: 14px; }
+@media (max-width: 850px) {
+  .forecast [data-section="year-compare"] .review-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 580px) {
+  .forecast h2 { font-size: clamp(16px, 4.8vw, 20px); }
+  .forecast [data-section="year-compare"] .review-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .forecast [data-section="year-compare"] button { font-size: 13px; padding: 10px 0; }
+  .review-fields { grid-template-columns: minmax(0, 1fr); }
+  .forecast { padding-left: 10px; }
+}
+@media print {
+  .forecast [data-section="review"] { display: none; }
+}
 .relations { margin-top: 14px; }
 .zhenquan-box { margin-top: 14px; }
 .zhenquan-box + .relations { margin-top: 0; }
