@@ -204,7 +204,7 @@ export const CLASSIC_CASES = [
   // 五、《论偏官》
   {
     id: 'sha-gui',
-    title: '极等贵造',
+    title: '乙日酉月例',
     chapter: '论偏官',
     gender: 'male',
     pillars: '乙亥 乙酉 乙卯 丁丑',
@@ -318,17 +318,17 @@ export const CLASSIC_CASES = [
     pillars: '癸亥 乙卯 乙未 壬午',
     quote: '五行一方秀气',
     focus: '亥卯未齐全，生在春天，木势集中。',
-    reference: { pattern: '曲直格', branch: 'mono' }
+    reference: { pattern: '五行一方秀气', branch: 'mono' }
   },
   {
     id: 'za-hua',
-    title: '一品贵格',
+    title: '丁壬化木例',
     chapter: '论杂格',
     gender: 'male',
     pillars: '甲戌 丁卯 壬寅 甲辰',
     quote: '丁壬化木',
     focus: '丁壬相合，寅卯辰齐全，书里按化木讨论。',
-    reference: { pattern: '丁壬化木格', branch: 'hua' }
+    reference: { pattern: '丁壬化木', branch: 'hua' }
   }
 ];
 

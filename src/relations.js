@@ -1,4 +1,4 @@
-import { CLASH, HE, PAIR, completeGroups, element, hideOf, roots, tenGod } from './branches.js';
+import { CLASH, HE, PAIR, completeGroups, element, hideOf, isFormation, knownPillars, roots, tenGod } from './branches.js';
 import { periodChange } from './structure.js';
 
 export { CLASH, HE, PAIR, element, hideOf, roots, tenGod };
@@ -22,7 +22,8 @@ function completed(previous, zhi) {
   return completeGroups([...before, zhi]).filter((group) => group.branches.includes(zhi));
 }
 
-export function natalEvidence(pillars) {
+export function natalEvidence(input) {
+  const pillars = knownPillars(input);
   const day = pillars[2].gan;
   const month = pillars[1].zhi;
   const stems = pillars.flatMap(({ gan }, i) => i === 2 ? [] : [{
@@ -60,7 +61,7 @@ function branchLinks(previous, gan, zhi) {
   if (pair.length) lines.push(zhi + '与' + positions(pair, 'zhi') + '六合');
   for (const group of groups) lines.push(group.name);
   const facts = [...lines];
-  if (clash.length && (pair.length || groups.some((g) => g.kind !== '三刑'))) {
+  if (clash.length && (pair.length || groups.some(isFormation))) {
     lines.push('冲合并见，能否解冲仍要另看');
   }
   return { lines, facts, groups };
@@ -134,7 +135,7 @@ function periodLayer(previous, current, index) {
 }
 
 export function analyzePeriods(pillars, selected) {
-  const previous = pillars.map((p, i) => ({ ...p, label: NATAL[i] }));
+  const previous = knownPillars(pillars).map((p, i) => ({ ...p, label: NATAL[i] }));
   return selected.map((period, i) => {
     if (!period) return { label: PERIODS[i], ganZhi: '童限', headline: '尚未起运，流年直接与原局对照', links: [], notes: [], facts: [], groups: [] };
     const layer = periodLayer(previous, period, i);

@@ -615,7 +615,7 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
   selection.hour = Math.min(Math.max(0, selection.hour || 0), hours.length - 1);
   const hour = hours[selection.hour];
   const summary = periodSummary(dayun, year, month, dates, selection.month, day, hour);
-  const layers = analyzePeriods(chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars,
+  const layers = analyzePeriods(chart.pillars,
     [dayun.detail, year.detail, month.detail, day.detail, hour.detail]);
   const altChart = chart.lateZiBoundary && lastInput
     ? Object.assign(buildChart({ ...lastInput, sect: chart.sect === 2 ? 1 : 2 }), { place: chart.place })
@@ -684,8 +684,8 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
         fact('盘主', chart.name || '未命名'),
         fact('性别', chart.gender),
         fact('钟表时间（北京）', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
-        fact(chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）', chart.correctedText),
-        fact('公历', chart.solarText),
+        fact(chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）', chart.correctedText + (chart.unknownHour ? '（估）' : '')),
+        fact('公历', chart.unknownHour ? chart.solarText.slice(0, 10) : chart.solarText),
         fact('农历', chart.lunarText),
         fact('年柱生肖', chart.zodiac),
         fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
@@ -925,8 +925,7 @@ function zhenquanStatusClass(status) {
 
 function zhenquanSection(chart, layers, selectedDetails) {
   const reading = chart.reading;
-  const activePillars = chart.unknownHour ? chart.pillars.slice(0, 3) : chart.pillars;
-  const luckLayers = analyzeLuckDetailed(activePillars, reading, layers.slice(0, 3), selectedDetails);
+  const luckLayers = analyzeLuckDetailed(chart.pillars, reading, layers.slice(0, 3), selectedDetails);
   const deepChecks = [
     ...(reading.purityNotes || []),
     ...(reading.phaseGod?.warnings || []),
@@ -944,7 +943,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
 
   return h('details', { class: 'reference zhenquan-box', 'data-section': 'zhenquan' }, [
     h('summary', {}, '查看《子平真诠》格局与行运核对'),
-    chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下格局取用与岁运核对均不计时柱。'),
+    chart.unknownHour && h('p', { class: 'note' }, '时辰不详，只核已知三柱与岁运的干支关系，暂不定成败、相神及取运分支。'),
     h('dl', { class: 'reading-rows' }, readingRows(reading, layers).map(({ title, body }) =>
       h('div', {}, [h('dt', {}, title), h('dd', {}, body)])
     )),
@@ -972,7 +971,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
         fact('气候调候', `${reading.climate?.season || ''}令 · ${reading.climate?.foundText || '—'}`)
       ]),
       h('div', { class: 'zq-section' }, [
-        h('h3', {}, '成败救应与原局细核'),
+        h('h3', {}, reading.partial ? '已知三柱细核' : '成败救应与原局细核'),
         h('ul', { class: 'zq-list' }, reading.reasons.map((line) => h('li', {}, line))),
         reading.reversals?.length ? h('div', { class: 'zq-reversals' }, reading.reversals.map((item) => h('div', {
           class: `zq-reversal ${item.type === 'bai_to_cheng' ? 'is-save' : 'is-warn'}`
@@ -980,7 +979,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
           h('span', { class: 'zq-reversal-tag' }, item.tag),
           h('span', {}, item.text)
         ]))) : null,
-        reading.specialPattern ? h('p', { class: 'zq-focus' }, `${reading.specialPattern.label}：${reading.specialPattern.reason}`) : null,
+        reading.specialPattern ? h('p', { class: 'zq-focus' }, `《${reading.specialPattern.chapter}》${reading.specialPattern.label}　${reading.specialPattern.reason}`) : null,
         deepChecks.length ? h('ul', { class: 'zq-sublist zq-deep-list' }, deepChecks.map((line) => h('li', {
           class: line.includes('相神被合伤') ? 'is-alert' : ''
         }, line))) : null,
@@ -1006,12 +1005,12 @@ function zhenquanSection(chart, layers, selectedDetails) {
         ])
       ]) : null,
       h('div', { class: 'zq-section' }, [
-        h('h3', {}, '气候调候与本格取运法度'),
+        h('h3', {}, reading.partial ? '已知三柱的气候调候' : '气候调候与本格取运法度'),
         reading.climate?.principle ? h('p', { class: 'zq-climate' }, reading.climate.principle) : null,
         reading.luckGuide?.length ? h('ul', { class: 'zq-list' }, reading.luckGuide.map((line) => h('li', {}, line))) : null
       ]),
       h('div', { class: 'zq-section' }, [
-        h('h3', {}, '所选岁运逐层核对（干支分看 · 依格取运 · 成格变格）'),
+        h('h3', {}, reading.partial ? '所选岁运与已知三柱（干支分看）' : '所选岁运逐层核对（干支分看 · 依格取运 · 成格变格）'),
         h('div', { class: 'zq-layers' }, luckLayers.map((layer) => h('div', { class: 'zq-layer' }, [
           h('div', { class: 'zq-layer-head' }, [
             h('strong', {}, `${layer.label} · ${layer.ganZhi}`),
@@ -1026,7 +1025,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
             h('ul', { class: 'zq-luck-match-list' }, layer.luckMatches.map((line) => h('li', {}, line)))
           ]) : null,
           layer.specialLuckMatches?.length && reading.specialPattern ? h('div', { class: 'zq-luck-match is-special' }, [
-            h('div', { class: 'zq-luck-match-title' }, `按《论杂格取运》核对 · ${reading.specialPattern.label}`),
+            h('div', { class: 'zq-luck-match-title' }, `按《${reading.specialPattern.chapter}》核对 · ${reading.specialPattern.label}`),
             h('ul', { class: 'zq-luck-match-list' }, layer.specialLuckMatches.map((line) => h('li', {}, line)))
           ]) : null,
           ...(layer.transformNotes || []).map((line) => h('p', { class: 'zq-focus' }, line)),
@@ -1053,7 +1052,7 @@ function zhenquanSection(chart, layers, selectedDetails) {
           ])
         ])
       ]) : null,
-      h('p', { class: 'note zq-disclaimer' }, '强弱、格局高低与六亲宫分均按原著可核对条件列示，不作宿命吉凶断语。用神在这里指取格所用的十神。')
+      h('p', { class: 'note zq-disclaimer' }, '用神指取格所用的十神。强弱分档与候选条件为本站核对约定，原文请按篇目查阅。')
     ])
   ]);
 }

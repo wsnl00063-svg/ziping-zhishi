@@ -75,7 +75,7 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
     if (note) lines.push(`备注：${note}`);
     lines.push(
       `钟表时间（北京）：${clockLabel}`,
-      `${localLabel}：${chart.correctedText}`,
+      `${localLabel}：${chart.correctedText}${chart.unknownHour ? '（估）' : ''}`,
       `时间校正：${correctionText(chart)}`
     );
     if (chart.lateZiBoundary) {
@@ -88,7 +88,7 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
       }
     }
     lines.push(
-      `公历：${chart.solarText}`,
+      `公历：${chart.unknownHour ? chart.solarText.slice(0, 10) : chart.solarText}`,
       `农历：${chart.lunarText}`,
       `年柱生肖：${chart.zodiac}｜日主：${chart.dayMaster}${chart.dayMasterElement}`,
       `节气（北京）：${chart.jie.prev} → ${chart.jie.next}`,
@@ -128,7 +128,7 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
       `日主根气：${r.evidence.rootText}`,
       `相神线索：${r.phaseGod?.summary || '—'}`,
       `气候调候：${r.climate ? `${r.climate.season}令，${r.climate.foundText}` : '—'}`,
-      `成败救应：${r.reasons.join('；')}`
+      `${r.partial ? '已知三柱' : '成败救应'}：${r.reasons.join('；')}`
     );
     const deep = [
       ...(r.purityNotes || []),
@@ -144,8 +144,9 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
     if (r.quality) {
       lines.push(`格局高低（《论用神格局高低》）：${r.quality.summary}`);
     }
+    if (r.quality?.phaseEvidence?.length) lines.push('相神根气　' + r.quality.phaseEvidence.join('；'));
     if (r.specialPattern) {
-      lines.push(`杂格线索（《论杂格》）：${r.specialPattern.label}｜${r.specialPattern.reason}`);
+      lines.push(`杂格线索（《${r.specialPattern.chapter}》）：${r.specialPattern.label}｜${r.specialPattern.reason}`);
     }
     if (deep.length) lines.push(`原局细核：${deep.join('；')}`);
     if (r.subPattern) {
@@ -165,7 +166,7 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
         ...evaluateSpecialLuck(r.specialPattern, month?.detail, '流月')
       ];
       if (specialChecks.length) {
-        lines.push(`杂格取运（《论杂格取运》 · ${r.specialPattern.label}）：${specialChecks.join('；')}`);
+        lines.push(`按《${r.specialPattern.chapter}》核对岁运（${r.specialPattern.label}）：${specialChecks.join('；')}`);
       }
     }
     if (chapters) lines.push(`参考篇目：${chapters}`);

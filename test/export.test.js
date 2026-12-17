@@ -146,3 +146,32 @@ test('复制文本有原局强弱与格局依据，不输出重复的岁运摘�
   assert.doesNotMatch(partial.split('强弱依据　')[1].split('\n')[0], /时支|时干/);
   assert.ok((complete.split('【干支关系】')[0].match(/^大运 · /gm) || []).length <= 1);
 });
+
+test('个人盘只列印财先后及作用，不把原文人生结论带入导出', () => {
+  const input = { year: 1991, month: 8, day: 10, hour: 12, minute: 0, longitude: null };
+  for (const unknownHour of [true, false]) {
+    const text = makeExport({ ...input, unknownHour });
+    assert.match(text, /《论生克先后分吉凶》.*印先财后.*克印/);
+    assert.doesNotMatch(text, /晚境|晚景|财在时干|其凶立至|反见其灾|逢财即危/);
+  }
+});
+
+test('个人盘不导出从儿、见杀从财或未齐局的化木条款，保留原局和干支关系', () => {
+  for (const [year, month, day, hour] of [[1993, 9, 25, 18], [1993, 9, 13, 0], [1992, 2, 21, 4]]) {
+    const text = makeExport({ year, month, day, hour, minute: 0, longitude: null });
+    assert.doesNotMatch(text, /从儿|杂格线索|杂格取运|《论杂格》|弃命从财|丁壬化木/);
+    assert.match(text, /月令藏干/);
+    assert.match(text, /【干支关系】/);
+  }
+});
+
+test('缺时导出只列三柱，完整四柱的三刑仍作事实保留', () => {
+  const partial = makeExport({ year: 1990, month: 2, day: 18, unknownHour: true });
+  assert.match(partial, /日时用时（北京）：1990-02-18 12:00（估）/);
+  assert.match(partial, /相神线索：仅见三柱，相神待核/);
+  assert.match(partial, /已知三柱：/);
+  assert.doesNotMatch(partial, /四支|时干|时支|成败救应：|依格取运|相神根气/);
+  const full = makeExport({ year: 1991, month: 6, day: 24, hour: 20, minute: 0, longitude: null });
+  assert.match(full, /原局：丑未戌三刑/);
+  assert.doesNotMatch(full, /地支财局|因成得败：食神/);
+});

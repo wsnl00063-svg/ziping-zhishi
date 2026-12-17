@@ -144,7 +144,7 @@ test('印重身强用财和财有根、劫护印分开判断', () => {
     assert.doesNotMatch(period.luckMatches.join(''), /贪财坏印/);
   }
   assert.equal(read('辛巳 丙申 壬申 辛亥').subPattern.id, 'yin_cai');
-  assert.notEqual(read('辛酉 丙申 壬申').subPattern.id, 'yin_use_cai');
+  assert.equal(read('辛酉 丙申 壬申').subPattern, null);
 });
 
 test('正官遇两印，合去一处仍有印护官，缺同样条件时不能照搬', () => {

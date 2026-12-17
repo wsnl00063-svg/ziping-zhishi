@@ -3,7 +3,8 @@ import test from 'node:test';
 import { buildClassicChart, defaultSelection } from '../src/chart.js';
 import { CLASSIC_CASES, CLASSIC_GROUPS, classicById, chapterUrl, compareClassic } from '../src/classics.js';
 import { formatChartText } from '../src/export.js';
-import { analyzePeriods } from '../src/relations.js';
+import { analyzePeriods, tenGod } from '../src/relations.js';
+import { analyzeLuckDetailed } from '../src/zhenquan.js';
 
 test('《子平真诠》26个原著经典命例均可构盘、排大运与导出', () => {
   assert.equal(CLASSIC_CASES.length, 26);
@@ -66,17 +67,17 @@ test('原著代表性命例格局、细分支、因败得成、杂格与大运�
   assert.equal(jin.reading.pattern, '建禄格');
   assert.equal(jin.reading.subPattern.id, 'lujie_guan_yin');
 
-  // 吴相公（论杂格）：癸年男命逆行，曲直格（木方秀气）
+  // 吴相公（论杂格）：癸年男命逆行，五行一方秀气
   const wu = buildClassicChart(classicById('za-wu'));
   assert.equal(wu.yun.forward, false);
   assert.equal(wu.dayun[0].ganZhi, '甲寅');
   assert.equal(wu.reading.specialPattern?.kind, 'mono');
-  assert.match(wu.reading.specialPattern.label, /曲直格/);
+  assert.match(wu.reading.specialPattern.label, /五行一方秀气.*木.*待核/);
 
-  // 一品贵格（论杂格）：丁壬化木格
+  // 《论杂格》丁壬化木例
   const hua = buildClassicChart(classicById('za-hua'));
   assert.equal(hua.reading.specialPattern?.kind, 'hua');
-  assert.match(hua.reading.specialPattern.label, /丁壬化木格/);
+  assert.match(hua.reading.specialPattern.label, /丁壬化木.*待核/);
 });
 
 test('逐例比较取用和明确的强弱，导出与页面共用对照结果', () => {
@@ -114,4 +115,71 @@ test('更换书中结论不改变计算，分歧和待核分开显示', () => {
   assert.equal(compareClassic(example, chart.reading).state, '待核对');
   assert.equal(compareClassic(example, { ...chart.reading, status: '有破' }).state, '有分歧');
   assert.equal(compareClassic(example, { ...chart.reading, status: '成格' }).state, '取格相符');
+});
+
+test('26 例逐一移除对照信息，原局和八步大运只依赖四柱与顺逆', () => {
+  for (const example of CLASSIC_CASES) {
+    const original = buildClassicChart(example);
+    const other = buildClassicChart({
+      pillars: example.pillars, gender: example.gender, title: '匿名',
+      get reference() { assert.fail('构盘不应读取古例参考结论'); }
+    });
+    assert.deepEqual(other.reading, original.reading, example.id);
+    assert.deepEqual(other.dayun, original.dayun, example.id);
+  }
+});
+
+test('26 例八步大运的页面数据与复制文本共用条款，不将古文吉凶字样用于断语', () => {
+  const verdict = /从儿|论杂格取运|其凶立至|反见其灾|财地则凶|逢财即危|反为不吉|皆不吉|遇官非福|晚境受损|财运反吉|坐[财官伤]必[吉凶]|开库必发/;
+  for (const example of CLASSIC_CASES) {
+    const chart = buildClassicChart(example);
+    assert.doesNotMatch(JSON.stringify(chart.reading), verdict, example.id);
+    for (const dayun of chart.dayun) {
+      const selected = [dayun.detail];
+      const layers = analyzePeriods(chart.pillars, selected);
+      const [proof] = analyzeLuckDetailed(chart.pillars, chart.reading, layers, selected);
+      const text = formatChartText({ chart, dayun, layers });
+      const key = example.id + ' ' + dayun.ganZhi;
+      assert.doesNotMatch(text, verdict, key);
+      for (const note of [...proof.luckMatches, ...proof.specialLuckMatches]) {
+        assert.ok(text.includes(note), key + ' ' + note);
+      }
+      if (example.chapter === '论杂格') {
+        assert.ok(proof.specialLuckMatches.length > 0);
+        assert.match(text, /按《论杂格》核对岁运/);
+      } else {
+        assert.deepEqual(proof.specialLuckMatches, [], key);
+      }
+    }
+  }
+});
+
+test('阳刃与特殊配合只选一次相神，摘要、根气、合伤和导出同源', () => {
+  const expected = new Map([
+    ['ren-guan', ['年干己正官']], ['ren-sha', ['时干壬七杀']],
+    ['sha-tuo', ['月干甲偏印']], ['sha-yue', ['年干癸伤官']],
+    ['shi-qian', ['月干癸正印']], ['yin-wang', ['月干丙偏财']],
+    ['guan-xuan', ['月干辛正印', '时干辛正印']]
+  ]);
+  for (const example of CLASSIC_CASES) {
+    const chart = buildClassicChart(example);
+    const { phaseGod, quality } = chart.reading;
+    const names = phaseGod.candidates.map(c => c.label + c.gan + c.god);
+    if (expected.has(example.id)) assert.deepEqual(names, expected.get(example.id));
+    const text = formatChartText({ chart, dayun: chart.dayun[0], layers: [] });
+    assert.ok(text.includes(phaseGod.summary));
+    for (const line of quality.phaseEvidence) {
+      assert.ok(quality.powerEvidence.includes(line));
+      assert.ok(text.includes(line));
+    }
+    for (const s of chart.reading.evidence.stems) {
+      const name = s.label + s.gan + s.god;
+      assert.equal(phaseGod.summary.includes(name), names.includes(name), example.id);
+      assert.equal(quality.phaseEvidence.join('').includes(name), names.includes(name), example.id);
+    }
+    for (const c of phaseGod.candidates) {
+      assert.equal(c.rooted, chart.pillars.some(p => p.hide.some(h =>
+        ['比肩', '劫财'].includes(tenGod(c.gan, h.gan)))));
+    }
+  }
 });

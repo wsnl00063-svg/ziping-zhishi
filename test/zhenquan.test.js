@@ -326,7 +326,7 @@ test('《论生克先后分吉凶》按年→月→时顺序区分先后', () =>
   assert.match(hurtFirst.sequenceNotes.join(''), /伤官在先、财星在后，后财可解伤生官/);
 
   const wealthFirst = judgeChart(pillars('戊辰 辛酉 甲子 丁卯'));
-  assert.match(wealthFirst.sequenceNotes.join(''), /财星在先、伤官在后.*终受后伤之破/);
+  assert.match(wealthFirst.sequenceNotes.join(''), /财星在先、伤官在后.*财生官与伤官克官/);
 
   // 原文：己生卯月，癸先辛后（财先食后，先财助杀而后食制杀）
   const killSeq = judgeChart(pillars('癸酉 乙卯 己丑 辛未'));
@@ -346,7 +346,7 @@ test('《论用神配气候得失》《论相神紧要》《论墓库刑冲之�
 
   // 《论墓库刑冲之说》原文：丁生辰月透壬为官，遇戌冲反累水官
   const tombWater = judgeChart(pillars('壬戌 甲辰 丁丑 庚戌'));
-  assert.match(tombWater.tombNotes.join(''), /不可误套“逢冲开库必发”/);
+  assert.match(tombWater.tombNotes.join(''), /其他藏干是否受冲.*不能仅据刑冲认定成格/);
 
   // 《论墓库刑冲之说》原文：甲用辰月戊财，辰戌冲则土冲可灵
   const tombEarth = judgeChart(pillars('戊戌 丙辰 甲寅 丙寅'));
@@ -418,4 +418,42 @@ test('同一运支添根又有冲合时，同时列出依据，不直接断解�
   assert.match(yun.facts.join(''), /寅巳申三刑/);
   assert.match(year.focus, /原局已有巳、午.*流年.*未.*三会/);
   assert.doesNotMatch(year.facts.join(''), /三刑|最重|解冲/);
+});
+
+test('缺时正午占位不进入判格、岁运、宫位或相神，直接传入完整展示数组也安全', () => {
+  const chart = buildChart({ year: 1990, month: 2, day: 18, unknownHour: true, longitude: 87.62 });
+  assert.equal(chart.pillars[3].estimated, true);
+  assert.equal(chart.mingGong, '不详');
+  assert.equal(chart.shenGong, '不详');
+  const known = chart.pillars.slice(0, 3);
+  const selected = pillars('甲子 乙丑 辛酉');
+  const layers = analyzePeriods(known, selected);
+  const proof = analyzeLuckDetailed(known, chart.reading, layers, selected);
+  for (const gz of ['丙午', '庚申', '戊戌']) {
+    const raw = [...known, { ...chart.pillars[3], gan: gz[0], zhi: gz[1] }];
+    assert.deepEqual(judgeChart(raw), chart.reading);
+    assert.deepEqual(analyzePeriods(raw, selected), layers);
+    assert.deepEqual(analyzeLuckDetailed(raw, chart.reading, layers, selected), proof);
+  }
+  assert.equal(chart.reading.subPattern, null);
+  assert.equal(chart.reading.strength.verdict, '强弱未定');
+  assert.equal(chart.reading.status, '待核');
+  assert.deepEqual(chart.reading.phaseGod.candidates, []);
+  assert.deepEqual(chart.reading.reversals, []);
+  assert.ok(proof.every(l => !l.luckMatches.length && !l.transformNotes.length));
+  assert.doesNotMatch(JSON.stringify(chart.reading), /时干|时支|四支|时柱子女宫/);
+});
+
+test('财印、财枭先后写实际干位，后见于月干和后见于时干分开', () => {
+  for (const [natal, atMonth, atHour, order] of [
+    ['辛未 丙申 壬子', '月干丙偏财', '时干丙偏财', '印先财后'],
+    ['丙子 辛卯 癸丑', '月干辛偏印', '时干辛偏印', '财先枭后']
+  ]) {
+    const r = judgeChart(pillars(natal));
+    assert.ok(r.sequenceNotes[0].includes(atMonth));
+    assert.ok(r.sequenceNotes[0].includes(order));
+    assert.doesNotMatch(r.sequenceNotes[0], /时干/);
+    const complete = judgeChart(pillars(natal + (atHour.includes('丙') ? ' 丙午' : ' 辛酉')));
+    assert.ok(complete.sequenceNotes[0].includes(atHour));
+  }
 });

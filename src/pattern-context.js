@@ -1,8 +1,53 @@
 // 先核对月令、透干和根气。只接收命盘事实，不读取命例库或姓名。
-import { HE, element, hideOf, roots, tenGod } from './branches.js';
+import { HE, binderOf, element, hideOf, roots, tenGod } from './branches.js';
 
 const seals = ['正印', '偏印'];
 const assets = ['正财', '偏财'];
+
+// 《论建禄月劫》《论建禄月劫取运》按透干与合制关系分辨取用。
+// 有去留线索仍须核实制化力量，不能把合的对象与留下的用神颠倒。
+export function luJieChoice(stems, combines) {
+  const by = (...gods) => stems.filter(s => gods.includes(s.god));
+  const officers = by('正官');
+  const kills = by('七杀');
+  const wealth = by(...assets);
+  const output = by('食神', '伤官');
+  const food = by('食神')[0];
+  const describe = s => s.label + s.gan + s.god;
+  const partner = targets => targets.length === 1 && binderOf(targets[0], stems, combines);
+  const bindKill = partner(kills);
+  const bindWealth = partner(wealth);
+  const check = (selected, id, label, note) => ({
+    selected, note, branch: id ? { id, label, chapter: '论建禄月劫取运' } : null
+  });
+  const pair = (binder, target) => describe(binder) + '与' + describe(target) + '相合';
+
+  if (officers.length && kills.length) {
+    const bindOfficer = partner(officers);
+    const mixed = (selected, detail) => check(selected, 'lujie_guansha', '禄劫官杀并出',
+      '官杀并透，' + detail + '，去留仍待核。');
+    if (bindKill && !bindOfficer) return mixed(officers, pair(bindKill, kills[0]) + '，核对合杀留官');
+    if (bindOfficer && !bindKill) return mixed(kills, pair(bindOfficer, officers[0]) + '，核对合官留杀');
+    if (food) return mixed(officers, describe(food) + '可制杀，核对制杀留官');
+    return mixed([], '未见明确的合制条件');
+  }
+  if (officers.length) return { selected: officers };
+  if (wealth.length && kills.length) {
+    if (bindKill && !bindWealth) {
+      return check(wealth, 'lujie_cai_sha', '禄劫用财带杀',
+        pair(bindKill, kills[0]) + '，另见' + wealth.map(describe).join('、') + '，核对合杀存财，是否合去仍待核。');
+    }
+    if (bindWealth && !bindKill) {
+      return check(kills, 'lujie_sha_cai', '禄劫用杀带财',
+        pair(bindWealth, wealth[0]) + '，另见' + kills.map(describe).join('、') + '，核对合财存杀，另查食伤能否制杀。');
+    }
+    return check([], null, null, '财杀并透，须分辨合杀存财、合财存杀与食神制杀，现有配合不足以定主次。');
+  }
+  if (kills.length) return { selected: kills };
+  if (wealth.length) return { selected: wealth };
+  if (output.length) return { selected: output };
+  return null;
+}
 
 // 这里处理仅靠「透出哪一干」无法定主次的情况。标记取用方向，不据此断合化。
 export function contextualPattern({ strength, stems, branches, qi, direct, meet, store, conflict }) {

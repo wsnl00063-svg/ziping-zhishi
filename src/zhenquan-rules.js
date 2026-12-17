@@ -1,4 +1,4 @@
-import { CLASH, HE, PAIR, element, hideOf, roots, tenGod } from './relations.js';
+import { CLASH, HE, PAIR, binderOf, element, hideOf, isFormation, knownPillars, roots, tenGod } from './branches.js';
 import { evaluateLuckMatch } from './subpattern.js';
 import { evaluateSpecialLuck } from './zhenquan-advanced.js';
 
@@ -20,7 +20,8 @@ function groupOfGod(god) {
 }
 
 // 一、《论十干合而不合》：区分本身之合、紧贴、隔位受间、年时遥隔与多干争合
-export function analyzeStemCombines(pillars) {
+export function analyzeStemCombines(input) {
+  const pillars = knownPillars(input);
   const items = [];
   const counts = new Map();
   pillars.forEach((p, idx) => {
@@ -37,6 +38,7 @@ export function analyzeStemCombines(pillars) {
       const a = pillars[i].gan;
       const b = pillars[j].gan;
       if (HE[a] !== b) continue;
+      const pair = { pair: a + b, indices: [i, j], contested: counts.has(i) || counts.has(j) };
       const pairLabel = `${POS_STEM[i]}${a}与${POS_STEM[j]}${b}相合`;
       const isSelf = i === 2 || j === 2;
       const dist = j - i;
@@ -50,31 +52,31 @@ export function analyzeStemCombines(pillars) {
       if (isSelf) {
         items.push({
           type: 'self',
-          pair: `${a}${b}`,
+          ...pair,
           text: `${pairLabel}：属本身之合（《论十干合而不合》不作合去论）`
         });
       } else if (dist === 1) {
         items.push({
           type: 'adjacent',
-          pair: `${a}${b}`,
+          ...pair,
           text: `${pairLabel}：两干紧贴，合势较直接，合绊或合化仍须另核`
         });
       } else if (between.length) {
         items.push({
           type: 'blocked',
-          pair: `${a}${b}`,
+          ...pair,
           text: `${pairLabel}：中隔${between.join('、')}克制，按《论十干合而不合》属“隔于有所间，合而不敢合”`
         });
       } else if (dist >= 3) {
         items.push({
           type: 'far',
-          pair: `${a}${b}`,
+          ...pair,
           text: `${pairLabel}：年时遥隔，按《论十干合而不合》属“隔位太远，合而不能合（半合）”`
         });
       } else {
         items.push({
           type: 'spaced',
-          pair: `${a}${b}`,
+          ...pair,
           text: `${pairLabel}：中间隔位（未见克干阻隔），合力轻于紧贴`
         });
       }
@@ -119,71 +121,34 @@ export function analyzePurity(exposedItems) {
 
 // 三、《论生克先后分吉凶》：按年(0) → 月(1) → 时(3) 真实顺序核对生克先后
 export function analyzeSequence(pattern, usefulGod, stems) {
-  const notes = [];
-  const firstIdx = (gods) => {
-    const found = stems.filter((s) => gods.includes(s.god));
-    return found.length ? Math.min(...found.map((s) => s.index)) : -1;
-  };
-  const lastIdx = (gods) => {
-    const found = stems.filter((s) => gods.includes(s.god));
-    return found.length ? Math.max(...found.map((s) => s.index)) : -1;
-  };
   const kind = usefulGod || pattern.replace('格', '');
-
-  if (kind === '正官') {
-    const hurtMin = firstIdx(['伤官']);
-    const hurtMax = lastIdx(['伤官']);
-    const wealthMin = firstIdx(WEALTH);
-    const wealthMax = lastIdx(WEALTH);
-    if (hurtMin >= 0 && wealthMin >= 0) {
-      if (hurtMax < wealthMin) {
-        notes.push('《论生克先后分吉凶》：正官格财伤并透，伤官在先、财星在后，后财可解伤生官');
-      } else if (wealthMax < hurtMin) {
-        notes.push('《论生克先后分吉凶》：正官格财伤并透，财星在先、伤官在后，官虽遇财生而终受后伤之破');
-      }
-    }
-  } else if (RESOURCE.includes(kind)) {
-    const wealthMin = firstIdx(WEALTH);
-    const wealthMax = lastIdx(WEALTH);
-    const resMin = firstIdx(RESOURCE);
-    const resMax = lastIdx(RESOURCE);
-    if (wealthMin >= 0 && resMin >= 0) {
-      if (wealthMax < resMin) {
-        notes.push('《论生克先后分吉凶》：印格财印并透，财先印后，后印犹可护身，胜于印先财后');
-      } else if (resMax < wealthMin) {
-        notes.push('《论生克先后分吉凶》：印格财印并透，印先财后（财在时干），后财破印须防晚境受损');
-      }
-    }
-  } else if (kind === '食神') {
-    const owlMin = firstIdx(['偏印']);
-    const owlMax = lastIdx(['偏印']);
-    const wealthMin = firstIdx(WEALTH);
-    const wealthMax = lastIdx(WEALTH);
-    if (owlMin >= 0 && wealthMin >= 0) {
-      if (owlMax < wealthMin) {
-        notes.push('《论生克先后分吉凶》：食神格财枭并透，枭先财后，后财可制枭护食');
-      } else if (wealthMax < owlMin) {
-        notes.push('《论生克先后分吉凶》：食神格财枭并透，财先枭后（枭在时干），后枭夺食较忌');
-      }
-    }
-  } else if (kind === '七杀') {
-    const wealthMin = firstIdx(WEALTH);
-    const wealthMax = lastIdx(WEALTH);
-    const foodMin = firstIdx(['食神']);
-    const foodMax = lastIdx(['食神']);
-    if (wealthMin >= 0 && foodMin >= 0) {
-      if (wealthMax < foodMin) {
-        notes.push('《论生克先后分吉凶》：七杀格财食并透，财先食后，先财助杀而后食制杀，先后有情');
-      } else if (foodMax < wealthMin) {
-        notes.push('《论生克先后分吉凶》：七杀格财食并透，食先财后，后财泄食党杀须加审辨');
-      }
-    }
+  // 只按确实出现的干排序。年、月两干也能分先后，排在后面不等于在时柱。
+  function compare(left, right, before, after) {
+    const a = stems.filter(s => left.includes(s.god));
+    const b = stems.filter(s => right.includes(s.god));
+    if (!a.length || !b.length) return [];
+    const earlier = (x, y) => x.every(s => y.every(t => s.index < t.index));
+    const note = earlier(a, b) ? before : earlier(b, a) ? after : '';
+    if (!note) return [];
+    const positions = [...a, ...b].sort((x, y) => x.index - y.index)
+      .map(s => s.label + s.gan + s.god).join('、');
+    return [`《论生克先后分吉凶》：${positions}，${note}`];
   }
-  return notes;
+
+  if (kind === '正官') return compare(['伤官'], WEALTH,
+    '伤官在先、财星在后，后财可解伤生官', '财星在先、伤官在后，核对财生官与伤官克官的先后');
+  if (RESOURCE.includes(kind)) return compare(WEALTH, RESOURCE,
+    '财先印后，核对后印能否生身', '印先财后，核对后财能否克印及有无制护');
+  if (kind === '食神') return compare(['偏印'], WEALTH,
+    '枭先财后，后财可制枭护食', '财先枭后，核对偏印与食神的位置及财能否制枭');
+  if (kind === '七杀') return compare(WEALTH, ['食神'],
+    '财先食后，先财助杀而后食制杀，先后有情', '食先财后，后财泄食党杀须加审辨');
+  return [];
 }
 
 // 四、《论用神配气候得失》：独立核对四季气候与原局调候用字
-export function analyzeClimate(pillars, pattern) {
+export function analyzeClimate(input, pattern) {
+  const pillars = knownPillars(input);
   const dayGan = pillars[2].gan;
   const dayEl = element(dayGan);
   const monthZhi = pillars[1].zhi;
@@ -212,7 +177,7 @@ export function analyzeClimate(pillars, pattern) {
     if (dayEl === '木') {
       principle = '《论用神配气候得失》：冬木逢水，金寒水冻不能生木；身印旺而透火（食伤），既泄身亦调候';
     } else if (dayEl === '金') {
-      principle = '《论用神配气候得失》：冬金水冷，伤官带杀见火最秀；若伤官用财而缺火，冻水难生木';
+      principle = '《论用神配气候得失》：冬金水冷，伤官带杀时核对火能否暖局，伤官用财时兼查水木相生的条件';
     } else {
       principle = '《论用神配气候得失》：冬令寒凝，以月令用神为主，并参火暖局之有无';
     }
@@ -220,7 +185,7 @@ export function analyzeClimate(pillars, pattern) {
     targetEl = '水';
     need = '夏月炎燥，须兼看水（壬癸/亥子）润泽调候';
     if (dayEl === '木') {
-      principle = '《论用神配气候得失》：夏木火盛，伤官佩印见水润局其秀百倍；食神略逢正印亦取水济火';
+      principle = '《论用神配气候得失》：夏木火盛，伤官佩印或食神略逢正印时，核对水能否润木济火';
     } else if (dayEl === '金') {
       principle = '《论用神配气候得失》：夏金火炎，须水润金济火，再参原局月令用神';
     } else {
@@ -259,7 +224,8 @@ export function analyzeClimate(pillars, pattern) {
 }
 
 // 五、《论墓库刑冲之说》：纠偏“财官入库不冲不发”之俗说
-export function analyzeTombClash(pillars, pattern, usefulGod) {
+export function analyzeTombClash(input, pattern, usefulGod) {
+  const pillars = knownPillars(input);
   const branches = pillars.map((p) => p.zhi);
   const monthZhi = pillars[1].zhi;
   const notes = [];
@@ -278,7 +244,7 @@ export function analyzeTombClash(pillars, pattern, usefulGod) {
       if (isEarthUseful) {
         notes.push(`《论墓库刑冲之说》：月令${monthZhi}见${a}${b}相冲，四库本气属土，用神属土则土冲可灵，然终以干头透戊己为清`);
       } else {
-        notes.push(`《论墓库刑冲之说》：月令${monthZhi}见${a}${b}相冲，四库本气属土，冲动库土反易累及库中他神，不可误套“逢冲开库必发”之俗说`);
+        notes.push(`《论墓库刑冲之说》：月令${monthZhi}见${a}${b}相冲，四库本气属土，须核对库中其他藏干是否受冲，不能仅据刑冲认定成格`);
       }
     } else if (isDayTomb) {
       notes.push(`《论墓库刑冲之说》：日支坐${pillars[2].zhi}见${a}${b}相冲，四墓为库根而非“身主入库”，逢冲须审喜忌不可妄求刑冲`);
@@ -290,64 +256,118 @@ export function analyzeTombClash(pillars, pattern, usefulGod) {
 }
 
 // 六、《论相神紧要》：识别盘中相神线索并核查“相神是否被合伤”
-export function analyzePhaseGod(pattern, usefulGod, stems, reasons, branch) {
-  const kind = usefulGod || pattern.replace('格', '');
-  const joined = reasons.join('；');
+// 只在这里选出具体柱位。摘要、合伤与格局高低都使用同一组干和根气。
+export function analyzePhaseGod(reading, branches) {
+  const { pattern, usefulGod: kind, evidence: { stems }, combines, partial } = reading;
+  const branch = reading.subPattern?.id;
   const candidates = [];
+  const of = (...gods) => stems.filter(s => gods.includes(s.god));
+  const seals = of(...RESOURCE);
+  const wealth = of(...WEALTH);
+  const kills = of('七杀');
+  const hurt = of('伤官');
+  const food = of('食神');
+  const describe = s => s.label + s.gan + s.god;
 
-  if (branch === 'yin_use_cai') candidates.push({ role: '制印之财', gods: WEALTH });
-  else if (branch === 'shi_summer') candidates.push({ role: '润木之印', gods: ['正印'] });
-  else if (branch === 'sha_quguan') candidates.push({ role: '制官之伤', gods: ['伤官'] });
-  else if (branch === 'sha_food_seal') candidates.push({ role: '制食之印', gods: RESOURCE });
-  else if (branch === 'guan_yin' || branch === 'guan_shang_yin') candidates.push({ role: '护官之印', gods: RESOURCE });
-  else if (kind === '正官') {
-    if (joined.includes('官逢伤而透印')) candidates.push({ role: '护官救应之相', gods: RESOURCE });
-    else {
-      if (stems.some((s) => WEALTH.includes(s.god))) candidates.push({ role: '生官之相', gods: WEALTH });
-      if (stems.some((s) => RESOURCE.includes(s.god))) candidates.push({ role: '护官之相', gods: RESOURCE });
+  function add(role, sources, target = null) {
+    for (const s of sources) {
+      if (candidates.some(c => c.index === s.index)) continue;
+      candidates.push({ ...s, role, rooted: branches.some(z => roots(s.gan, z).length),
+        rescueTarget: target?.index ?? null });
     }
-  } else if (WEALTH.includes(kind)) {
-    if (stems.some((s) => s.god === '食神')) candidates.push({ role: '生财之相', gods: ['食神'] });
-    if (stems.some((s) => s.god === '正官')) candidates.push({ role: '财旺生官之相', gods: ['正官'] });
-    if (stems.some((s) => RESOURCE.includes(s.god))) candidates.push({ role: '财格佩印之相', gods: RESOURCE });
-  } else if (RESOURCE.includes(kind)) {
-    if (stems.some((s) => s.god === '正官' || s.god === '七杀')) candidates.push({ role: '生印之相', gods: ['正官', '七杀'] });
-    if (stems.some((s) => s.god === '劫财') && stems.some((s) => WEALTH.includes(s.god))) candidates.push({ role: '护印救应之相', gods: ['劫财'] });
-  } else if (kind === '食神') {
-    if (stems.some((s) => WEALTH.includes(s.god))) candidates.push({ role: '食神生财/护食之相', gods: WEALTH });
-    else if (stems.some((s) => s.god === '七杀')) candidates.push({ role: '食神制杀所对', gods: ['七杀'] });
-  } else if (kind === '伤官') {
-    if (stems.some((s) => RESOURCE.includes(s.god))) candidates.push({ role: '佩印制伤之相', gods: RESOURCE });
-    else if (stems.some((s) => WEALTH.includes(s.god))) candidates.push({ role: '伤官生财之相', gods: WEALTH });
-  } else if (kind === '七杀') {
-    if (stems.some((s) => s.god === '食神')) candidates.push({ role: '制杀之相', gods: ['食神'] });
-    else if (stems.some((s) => RESOURCE.includes(s.god))) candidates.push({ role: '化杀之相', gods: RESOURCE });
-  } else if (pattern === '阳刃格') {
-    if (stems.some((s) => s.god === '正官' || s.god === '七杀')) candidates.push({ role: '制刃之相', gods: ['正官', '七杀'] });
   }
 
-  const found = [];
-  const warnings = [];
-  candidates.forEach(({ role, gods }) => {
-    const phaseStems = stems.filter((s) => gods.includes(s.god));
-    if (!phaseStems.length) return;
-    found.push(`${role}：${phaseStems.map((s) => `${s.label}${s.gan}${s.god}`).join('、')}`);
-    phaseStems.forEach((ps) => {
-      const binders = stems.filter((other) => other.index !== ps.index && HE[ps.gan] === other.gan);
-      if (binders.length) {
-        warnings.push(`《论相神紧要》：${ps.label}${ps.gan}${ps.god}（${role}）遇${binders.map((b) => b.label + b.gan + b.god).join('、')}相合，须核是否“相神被合伤”`);
-      }
-    });
-  });
+  // 合去所忌正是此字起作用的条件，不能把同一对五合又当成相神受伤。
+  function rescue(role, targets) {
+    if (targets.length !== 1) return false;
+    const helper = binderOf(targets[0], stems, combines);
+    if (!helper) return false;
+    add(role, [helper], targets[0]);
+    return true;
+  }
 
-  return {
-    summary: found.length ? found.join('；') : '原局干头未见明确相神或尚待辨别',
-    warnings
-  };
+  if (partial) return { candidates, summary: '仅见三柱，相神待核', warnings: [] };
+  if (pattern === '阳刃格') {
+    add('制刃之相', of('正官', '七杀'));
+  } else if (branch === 'yin_use_cai') add('制印之财', wealth);
+  else if (branch === 'shi_summer') add('润木之印', of('正印'));
+  else if (branch === 'sha_quguan') add('制官之伤', hurt);
+  else if (branch === 'sha_food_seal') add('制食之印', seals);
+  else if (branch === 'lujie_cai_sha') rescue('合杀存财之相', kills);
+  else if (branch === 'lujie_sha_shi') add('制杀之相', food);
+  else if (branch === 'lujie_sha' || branch === 'lujie_shishang' || branch === 'lujie_cai') {
+    // 未见相应的制杀、化劫配合时，不能把普通格的印星直接移作禄劫之相。
+    return { candidates, summary: '禄劫所取之干已见，相神配合仍待核', warnings: [] };
+  } else if (branch === 'lujie_sha_cai') rescue('合财存杀之相', wealth);
+  else if (branch === 'lujie_guansha') {
+    if (!rescue('合杀留官之相', kills) && !rescue('合官留杀之相', of('正官'))) {
+      add('制杀留官之相', food);
+    }
+  } else if (branch === 'lujie_cai_shishang') add('化劫生财之相', of('食神', '伤官'));
+  else if (reading.contextBranch?.id === 'guan_yin') {
+    rescue('合财之印', wealth);
+    add('护官之印', seals);
+  } else if (kind === '正官') {
+    if (kills.length) rescue('合杀留官之相', kills);
+    if (hurt.length) rescue('合伤存官之相', hurt);
+    if (hurt.length || branch === 'guan_shang_yin') add('护官之印', seals);
+    else if (!candidates.length) {
+      add('生官之相', wealth);
+      add('护官之相', seals);
+    }
+  } else if (WEALTH.includes(kind) || kind === '财星') {
+    if (kills.length) {
+      if (!rescue('合杀存财之相', kills)) add('制杀生财之相', food);
+    } else {
+      add('生财之相', food);
+      if (branch === 'cai_shangguan') add('化劫生财之相', hurt);
+      add('财旺生官之相', of('正官'));
+      add('财格佩印之相', seals);
+    }
+  } else if (RESOURCE.includes(kind)) {
+    add('生印之相', of('正官', '七杀'));
+    if (wealth.length) {
+      rescue('合财存印之相', wealth);
+      add('护印救应之相', of('劫财'));
+    }
+    if (branch === 'yin_shishang') add('泄秀之相', of('食神', '伤官'));
+  } else if (kind === '食神') {
+    if (branch === 'shi_shaying') add('化杀之印', seals);
+    else if (wealth.length) add('食神生财/护食之相', wealth);
+    else add('食神制杀所对', kills);
+  } else if (kind === '伤官') {
+    if (seals.length) add('佩印制伤之相', seals);
+    if (!seals.length || branch === 'shang_caiyin') add('伤官生财之相', wealth);
+  } else if (kind === '七杀') {
+    if (food.length) {
+      // 《论相神紧要》年食、月印、时财，财印隔日相合。这里只列救应候选，
+      // 即使合力因隔位待辨，也不能将制食之印列为助食的相神。
+      if (seals.length === 1 && wealth.length === 1 && HE[seals[0].gan] === wealth[0].gan) {
+        add('合印存食之相', wealth, seals[0]);
+      }
+      if (!candidates.length) add('制杀之相', food);
+    } else add('化杀之相', seals);
+  }
+
+  const summaries = new Map();
+  const warnings = [];
+  for (const c of candidates) {
+    if (!summaries.has(c.role)) summaries.set(c.role, []);
+    summaries.get(c.role).push(describe(c));
+    const binders = stems.filter(s => s.index !== c.rescueTarget && s.gan === HE[c.gan] &&
+      !combines.some(pair => pair.type === 'far' && pair.indices.includes(c.index) && pair.indices.includes(s.index)));
+    c.boundBy = binders.map(s => s.index);
+    if (binders.length) {
+      warnings.push(`《论相神紧要》：${describe(c)}（${c.role}）遇${binders.map(describe).join('、')}相合，须核是否“相神被合伤”`);
+    }
+  }
+  const summary = [...summaries].map(([role, names]) => role + '：' + names.join('、')).join('；');
+  return { candidates, summary: summary || '原局干头未见明确相神或尚待辨别', warnings };
 }
 
 // 七、《论喜忌干支有别》与《论行运成格变格》：逐层将岁运拆为“运干 / 运支 / 成格变格线索”
-export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDetails) {
+export function analyzeLuckDetailed(input, reading, periodLayers, selectedDetails) {
+  const pillars = knownPillars(input);
   const dayGan = pillars[2].gan;
   const monthZhi = pillars[1].zhi;
 
@@ -384,18 +404,20 @@ export function analyzeLuckDetailed(pillars, reading, periodLayers, selectedDeta
     if (CLASH[monthZhi] === zhi) branchParts.push(`冲月令提纲${monthZhi}`);
     if (PAIR[monthZhi] === zhi) branchParts.push(`与月令${monthZhi}六合`);
 
-    const formations = layer.groups.filter((group) => group.kind !== '三刑');
+    const formations = layer.groups.filter(isFormation);
     if (formations.length) branchParts.push('补齐' + formations.map((g) => g.name).join('、'));
 
     // 《论行运成格变格》线索
     const transformNotes = [];
-    if (!layer.change.wasVisible && reading.status === '待核' && reading.pattern === '杂气月' && layer.change.fromMonth) {
+    if (!reading.partial && !layer.change.wasVisible && reading.status === '待核' && reading.pattern === '杂气月' && layer.change.fromMonth) {
       transformNotes.push(`成格线索：杂气${monthZhi}月原未透干，此层透出月令所藏${gan}${god}（《论行运成格变格》）`);
-    } else if (reading.usefulGod && layer.change.fromMonth && god !== reading.usefulGod && !['比肩', '劫财'].includes(god) && !layer.change.wasVisible) {
+    } else if (!reading.partial && reading.usefulGod && layer.change.fromMonth && !layer.change.wasVisible &&
+        god !== reading.usefulGod && !(reading.usefulGod === '财星' && WEALTH.includes(god)) &&
+        !(reading.usefulGod === '食伤' && ['食神', '伤官'].includes(god)) && !['比肩', '劫财'].includes(god)) {
       transformNotes.push(`变格线索：原局取${reading.pattern}，此层透出月令另一藏干${gan}${god}，须核是否变格及原局有无制护`);
     }
     const monthGroups = formations.filter((g) => g.branches.includes(monthZhi));
-    if (monthGroups.length) {
+    if (!reading.partial && monthGroups.length) {
       const formed = monthGroups.map((g) => g.name).join('、');
       transformNotes.push(`成格/变格线索：此支会同月令${monthZhi}成${formed}，须核月令气势是否转化`);
     }

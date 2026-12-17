@@ -1,6 +1,7 @@
 import { Lunar, LunarUtil, Solar } from 'lunar-javascript';
 import { equationOfTime } from './solar-time.js';
 import { judgeChart } from './zhenquan.js';
+import { knownPillars } from './branches.js';
 
 const JIE = ['立春', '惊蛰', '清明', '立夏', '芒种', '小暑', '立秋', '白露', '寒露', '立冬', '大雪', '小寒'];
 const ELEMENTS = ['木', '火', '土', '金', '水'];
@@ -199,7 +200,9 @@ export function buildChart(input) {
     if (key === 'day') pillar.ganGod = '日主';
     return { key, ...pillar };
   });
-  const reading = judgeChart(input.unknownHour ? pillars.slice(0, 3) : pillars);
+  if (input.unknownHour) pillars[3].estimated = true;
+  const known = knownPillars(pillars);
+  const reading = judgeChart(known);
   const dayun = yun.getDaYun(8).map((item) => {
     const ganZhi = item.getGanZhi();
     const detail = pillarFromGanZhi(ganZhi, dayGan);
@@ -254,8 +257,9 @@ export function buildChart(input) {
     },
     taiYuan: civil.getTaiYuan(),
     taiXi: local.getTaiXi(),
-    ...palaces(pillars[0].gan, pillars[1].zhi, pillars[3].zhi),
-    elements: elementCount(input.unknownHour ? pillars.slice(0, 3) : pillars),
+    ...(input.unknownHour ? { mingGong: '不详', shenGong: '不详' }
+      : palaces(pillars[0].gan, pillars[1].zhi, pillars[3].zhi)),
+    elements: elementCount(known),
     pillars,
     reading,
     yun: {

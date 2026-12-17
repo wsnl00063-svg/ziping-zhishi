@@ -18,6 +18,21 @@ export const element = (gan) => LunarUtil.WU_XING_GAN[gan];
 // Same-element hidden stems are evidence to inspect, never a strength score.
 export const roots = (gan, zhi) => hideOf(zhi).filter((stem) => element(stem) === element(gan));
 
+// 正午只用来估算历法和起运。保留展示用的时柱占位，但不能当作原局证据。
+export function knownPillars(pillars) {
+  return pillars[3]?.estimated ? pillars.slice(0, 3) : pillars;
+}
+
+export const isFormation = group => group.kind === '三合' || group.kind === '三会';
+
+// 《论十干合而不合》：本身之合、受阻、遥隔或争合，不单凭五合定去留。
+export function binderOf(target, stems, combines) {
+  if (!target) return null;
+  const pair = combines.find(c => (c.type === 'adjacent' || c.type === 'spaced') &&
+    !c.contested && c.indices.includes(target.index));
+  return pair ? stems.find(s => s.index !== target.index && pair.indices.includes(s.index)) : null;
+}
+
 export function completeGroups(branches) {
   const seen = new Set(branches);
   return GROUPS.filter((group) => [...group.branches].every((b) => seen.has(b)));

@@ -1,5 +1,5 @@
 // 只比较可核对的条件，不累计五行分数。见 docs/zhenquan.md。
-import { CLASH, PAIR, completeGroups, element, hideOf, roots, tenGod } from './branches.js';
+import { CLASH, PAIR, completeGroups, element, hideOf, isFormation, knownPillars, roots, tenGod } from './branches.js';
 
 const BIRTH = { 甲: '亥', 丙: '寅', 戊: '寅', 庚: '巳', 壬: '申' };
 const STORE = { 木: '未', 火: '戌', 金: '丑', 水: '辰' };
@@ -53,7 +53,8 @@ export function monthConflict(branches, natalSize = branches.length) {
   return { type: 'direct', clues, text: clash + '，未见六合或完整三合牵住其中一方。' };
 }
 
-export function assessStrength(pillars) {
+export function assessStrength(input) {
+  const pillars = knownPillars(input);
   const day = pillars[2].gan;
   const self = element(day);
   const branches = pillars.map(p => p.zhi);
@@ -186,24 +187,22 @@ export function usePath(reading, strength) {
     if (reading.pattern === '月令会支') return reading.usefulText + '。还要对照天干，暂不改格。';
     if (['多干并透', '杂气兼透'].includes(reading.pattern)) return reading.usefulText + '同时出现，主次还不能确定。';
     if (reading.pattern === '杂气月') return '月支藏了几种五行，现有条件还不能确定取哪一种。';
-    return '月支与日主同类，其他天干没有明确的财、官、七杀或食神可取。';
+    return '月支与日主同类，其他天干未见财、官、七杀或食伤可取。';
   }
 
   // 一、建禄格 / 月劫格（《论建禄月劫》另取外透财官杀食，单列核对）
   if (reading.pattern === '建禄格' || reading.pattern === '月劫格') {
     const subId = subPattern?.id;
-    if (subId === 'lujie_guansha') return '禄劫官杀并透，先看去留取清（合杀留官或制杀），不可官杀混论。';
     if (subId === 'lujie_guan_yin') return '禄劫用官佩印，印能护官制伤；若身强官轻，还要看财星能否助官。';
     if (subId === 'lujie_guan_cai') return '禄劫用官逢财相生，先核财官根气及是否受伤官、七杀干扰。';
     if (subId === 'lujie_guan') {
       if (has('伤官')) return '禄劫用官而见伤官，先看有无印星制伤或他干合伤护官。';
       return '禄劫另取正官，先看财印配合与官星有无根气。';
     }
-    if (subId === 'lujie_cai_sha') return '禄劫用财带杀，先看七杀能否被合住或受食神制伏，以防财反党杀。';
     if (subId === 'lujie_cai_shishang') return '禄劫用财兼透食伤，以食伤化劫生财，不宜再露正官犯伤。';
     if (subId === 'lujie_cai') return '禄劫另取财星，月令比劫旺，须核食伤化劫或官星制劫的条件。';
     if (subId === 'lujie_sha_shi') return '禄劫用杀透食神，以食制杀，须比较杀与食神轻重，防偏印夺食。';
-    if (subId === 'lujie_sha') return '禄劫另取七杀，先看有无食神制杀或印星化杀。';
+    if (subId === 'lujie_sha') return '禄劫另取七杀，须核有无制伏，不单凭印星透出判断成格。';
     if (subId === 'lujie_shishang') return '禄劫另取食伤泄秀，须看能否生财，并防正官相犯或印重夺食。';
   }
 
@@ -364,7 +363,7 @@ export function periodChange(previous, current, label, groups) {
   const firstRoot = kind && !branches.some(b => roots(day, b).length);
   const clash = branches.includes(CLASH[zhi]);
   const pair = branches.includes(PAIR[zhi]);
-  const formations = groups.filter(g => g.kind !== '三刑' && g.branches.includes(month));
+  const formations = groups.filter(g => isFormation(g) && g.branches.includes(month));
   const changes = [];
   if (firstRoot) {
     const stem = roots(day, zhi).join('、');

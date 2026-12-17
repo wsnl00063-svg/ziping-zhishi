@@ -1,4 +1,5 @@
-import { contextualPattern, storeKill } from './pattern-context.js';
+import { knownPillars } from './branches.js';
+import { contextualPattern, luJieChoice, storeKill } from './pattern-context.js';
 import { assessStrength, monthConflict, primaryChoice, usePath } from './structure.js';
 import { detectSubPattern, evaluateLuckMatch } from './subpattern.js';
 import {
@@ -27,7 +28,6 @@ const YANG_REN = { 甲: '卯', 丙: '午', 戊: '午', 庚: '酉', 壬: '子' };
 // 《论财》 gives 甲透未库. Keep this reading distinct from exact exposure.
 const STORE = { 辰: '壬', 戌: '丙', 丑: '庚', 未: '甲' };
 const QI_ROLE = ['本气', '中气', '余气'];
-const LU_PICK = ['正官', '七杀', '正财', '偏财', '食神'];
 const WEALTH = ['正财', '偏财'];
 const RESOURCE = ['正印', '偏印'];
 
@@ -374,7 +374,10 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
   return { usage, ...settle({ notes, breaks, saves, missing, unseen: !usefulSeen, soft: false, monthZhi }) };
 }
 
-export function judgeChart(pillars) {
+export function judgeChart(input) {
+  const pillars = knownPillars(input);
+  const partial = pillars.length < 4;
+  const combines = analyzeStemCombines(pillars);
   const day = pillars[2].gan;
   const monthZhi = pillars[1].zhi;
   const evidence = natalEvidence(pillars);
@@ -394,27 +397,21 @@ export function judgeChart(pillars) {
   function finish(pattern, usage, usefulGod, usefulState, verdict, extra = {}) {
     const meta = PATTERN_META[pattern] || { chapters: ['论用神', '论行运'], luckGuide: [] };
     const climate = analyzeClimate(pillars, pattern);
-    const combines = analyzeStemCombines(pillars);
     const sequenceNotes = analyzeSequence(pattern, usefulGod, stems);
     const tombNotes = analyzeTombClash(pillars, pattern, usefulGod);
-    const phaseGod = analyzePhaseGod(pattern, usefulGod, stems, verdict.reasons, extra.branch?.id);
     const purityNotes = extra.purityNotes || [];
-    const outerPatternNote = extra.outerEligible
-      ? '《论外格用舍》：月令与日主同气且干头未透财官杀食，属“月令无用”，方可进一步核查外格'
-      : '《论外格用舍》：提纲自有用神（即便有破亦非无用），不弃月令另寻外格';
 
     const chapterSet = new Set([...meta.chapters, '论用神配气候得失', '论十干得时不旺失时不弱']);
-    if (extra.primaryNote) chapterSet.add('论用神变化');
+    if (extra.primaryNote && usage !== '月令另取') chapterSet.add('论用神变化');
     if (conflict) chapterSet.add('论刑冲会合解法');
     if (purityNotes.length) chapterSet.add('论用神纯杂');
     if (combines.length) chapterSet.add('论十干合而不合');
     if (sequenceNotes.length) chapterSet.add('论生克先后分吉凶');
     if (tombNotes.length) chapterSet.add('论墓库刑冲之说');
-    if (phaseGod.warnings.length || phaseGod.summary !== '原局干头未见明确相神或尚待辨别') chapterSet.add('论相神紧要');
-    if (extra.outerEligible) chapterSet.add('论外格用舍');
+    if (!partial && extra.outerEligible) chapterSet.add('论外格用舍');
 
     const reading = {
-      strength, conflict, secondary: extra.secondary || '', primaryNote: extra.primaryNote || '',
+      strength, conflict, partial, secondary: extra.secondary || '', primaryNote: extra.primaryNote || '',
       school: '子平真诠',
       pattern,
       usage,
@@ -425,15 +422,13 @@ export function judgeChart(pillars) {
       status: verdict.status,
       reasons: verdict.reasons,
       chapters: Array.from(chapterSet),
-      luckGuide: meta.luckGuide,
+      luckGuide: partial ? [] : meta.luckGuide,
       climate,
-      phaseGod,
       combines,
       purityNotes,
       sequenceNotes,
       tombNotes,
-      outerPatternNote,
-      wealth: WEALTH.includes(usefulGod),
+      wealth: WEALTH.includes(usefulGod) || usefulGod === '财星',
       mixedMonth: Boolean(STORE[monthZhi])
     };
     if (conflict && !reading.reasons.includes(conflict.text)) reading.reasons.push(conflict.text);
@@ -460,9 +455,16 @@ export function judgeChart(pillars) {
       reading.status = '待核';
       reading.reasons.push('月支受冲，但原局也有相应的配合。暂不单凭这次冲判断成败。');
     }
-    if (pillars.length < 4) reading.status = '待核';
-    reading.contextBranch = extra.branch || null;
+    // 缺时只报可见的透藏、位置与组合。不能用未见的字定成败、取运或外格。
+    if (partial) {
+      reading.status = '待核';
+      reading.primaryNote = '只核已知三柱。' + evidence.stemText + '，分支和成败待时柱补全后再核。';
+      reading.reasons = [evidence.reveals, conflict?.text].filter(Boolean);
+      reading.usefulText = '仅据已知三柱，' + reading.usefulText;
+    }
+    reading.contextBranch = partial ? null : extra.branch || null;
     reading.subPattern = detectSubPattern(reading);
+    reading.phaseGod = analyzePhaseGod(reading, branches);
     if (reading.subPattern && !reading.chapters.includes(reading.subPattern.chapter)) {
       reading.chapters.push(reading.subPattern.chapter);
     }
@@ -471,19 +473,25 @@ export function judgeChart(pillars) {
     reading.quality = analyzeQuality(pillars, reading);
     reading.godShifts = analyzeGodShift(pillars, reading);
     reading.specialPattern = analyzeSpecialPattern(pillars, reading);
+    reading.outerPatternNote = partial ? '' : reading.specialPattern
+      ? '《论外格用舍》：保留月令取格，另列《论杂格》可核对的条件，不直接改格'
+      : extra.outerEligible
+        ? '《论外格用舍》：月令与日主同气且干头未透财官杀食，方可进一步核查外格'
+        : '《论外格用舍》：提纲有用时不弃月令另寻外格，用神受破也不能据此改格';
     reading.kinship = analyzeKinship(pillars, reading);
 
     const addChapter = (name) => {
       if (name && !reading.chapters.includes(name)) reading.chapters.push(name);
     };
+    if (reading.phaseGod.candidates.length) addChapter('论相神紧要');
     addChapter('论用神格局高低');
     if (reading.reversals.length) addChapter('论用神因成得败因败得成');
     if (reading.godShifts.jiBreaks.length) addChapter('论四吉神能破格');
     if (reading.godShifts.xiongMakes.length) addChapter('论四凶神能成格');
     if (reading.godShifts.yinYangNote) addChapter('论阴阳生死');
     if (reading.specialPattern) {
-      addChapter('论杂格');
-      addChapter('论杂格取运');
+      addChapter('论外格用舍');
+      addChapter(reading.specialPattern.chapter);
     }
     return reading;
   }
@@ -575,18 +583,52 @@ export function judgeChart(pillars) {
   const active = store ? direct[0] : ben;
   if (active.god === '比肩' || active.god === '劫财') {
     const pattern = active.god === '比肩' && !store ? '建禄格' : '月劫格';
-    const picked = LU_PICK.map((name) => ofGods(stems, [name])[0]).find(Boolean);
-    if (!picked) {
-      return finish(pattern, '月令另取', '', '未取到财官杀食', {
+    const choice = luJieChoice(stems, combines);
+    if (!choice) {
+      return finish(pattern, '月令另取', '', '未取到财官杀食伤', {
         status: '未成',
-        reasons: ['月令与日主同气，不能自为用神', '财官杀食都未透干']
+        reasons: ['月令与日主同气，不能自为用神', '财官杀食伤都未透干']
       }, { outerEligible: true });
     }
-    const inner = evaluate(picked.god, stems, branches, monthZhi, true);
-    inner.reasons.unshift(`${pattern}另取${picked.god}`);
-    const he = heNote(picked.gan, pillars);
-    if (he) inner.reasons.push(he);
-    return finish(pattern, '月令另取', picked.god, `${picked.gan}透干`, inner);
+    const { selected, branch, note } = choice;
+    const gods = [...new Set(selected.map(s => s.god))];
+    // 正偏同见时保留两处干位，不在同类中强定主次。
+    const god = gods.length > 1 ? (WEALTH.includes(gods[0]) ? '财星' : '食伤') : (gods[0] || '');
+    const visible = selected.length ? selected.map(s => s.label + s.gan).join('、') + '透干' : '主次待核';
+    if (note) {
+      return finish(pattern, '月令另取', god, visible,
+        { status: '待核', reasons: [note] }, { branch, primaryNote: note });
+    }
+    // 食伤泄秀不套用食神格、伤官格的成败条件。春木秋金的强根特例已在上游核对。
+    if (['食神', '伤官', '食伤'].includes(god)) {
+      return finish(pattern, '月令另取', god, visible, {
+        status: '未成',
+        reasons: ['禄劫无财官杀，另查食伤泄秀，须核日主根气及季节配合']
+      });
+    }
+    // 《论用神成败救应》禄劫透财看食伤化劫，透杀看制伏，不能借普通印化杀判成。
+    if (WEALTH.includes(god) || god === '财星') {
+      const output = ofGods(stems, ['食神', '伤官']);
+      const reason = output.length ? '禄劫透财并见食伤，核对食伤化劫生财的条件'
+        : '禄劫透财，未见食伤透出，须另核财的根气与制护';
+      return finish(pattern, '月令另取', god, visible, { status: '待核', reasons: [reason] });
+    }
+    if (god === '七杀' && !ofGods(stems, ['食神']).length) {
+      const hurt = ofGods(stems, ['伤官']).length > 0;
+      const seal = ofGods(stems, RESOURCE).length > 0;
+      const reason = hurt ? '禄劫用杀见伤官，合杀与制杀另核'
+        : seal ? '禄劫透杀印，未见食伤制伏，不能只按印化杀论成'
+          : '禄劫透七杀，制伏条件尚待核对';
+      return finish(pattern, '月令另取', god, visible,
+        { status: seal && !hurt ? '有破' : '待核', reasons: [reason] });
+    }
+    const inner = evaluate(god, stems, branches, monthZhi, true);
+    inner.reasons.unshift(`${pattern}另取${god}`);
+    for (const gan of new Set(selected.map(s => s.gan))) {
+      const he = heNote(gan, pillars);
+      if (he) inner.reasons.push(he);
+    }
+    return finish(pattern, '月令另取', god, visible, inner);
   }
 
   const tou = direct.filter((item) => !['比肩', '劫财'].includes(item.god));
