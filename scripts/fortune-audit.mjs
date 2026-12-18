@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
-import { originalSample, secondSample } from './fortune-samples.mjs';
+import { originalSample, secondSample, independentSample, validationSample } from './fortune-samples.mjs';
 import { buildChart } from '../src/chart.js';
 import { annualForecast } from '../src/fortune.js';
 import { analyzePeriods } from '../src/relations.js';
 
-const base = 'd299a4553f9d4eec989c3a556cfce2e0246d800d';
+const historical = process.argv.includes('--historical');
+const base = historical ? 'd299a4553f9d4eec989c3a556cfce2e0246d800d' : '7ca49247943374ff914abcd52cb5638167fe6a37';
 const root = new URL('../src/', import.meta.url).href;
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -32,11 +33,19 @@ const single = t => ['偏吉','偏凶'].includes(t);
 const add = (counts, key) => { counts[key] = (counts[key] || 0) + 1; };
 const flagged = {};
 const transitions = {};
-for (const inputs of [originalSample(), secondSample()]) {
-  const change = { 新增单向: 0, 撤回单向: 0, 单向反转: 0 };
+const samples = [originalSample(), secondSample()];
+if (!historical) samples.push(independentSample(), validationSample());
+const seen = new Set();
+const directional = t => single(t) || t === '吉凶并见';
+for (const [index, inputs] of samples.entries()) {
+  const counts = { before: {}, after: {} };
+  const change = { 新增单向: 0, 撤回单向: 0, 单向反转: 0, 新增含并见: 0, 撤回含并见: 0 };
   for (const input of inputs) {
     const old = chart.buildChart(input);
     const now = buildChart(input);
+    const fingerprint = old.pillars.map(p => p.ganZhi).join(' ');
+    assert(!seen.has(fingerprint), '各组内及跨组均不得重复四柱');
+    seen.add(fingerprint);
     assert.equal(old.dayun.length, now.dayun.length);
     assert.deepEqual(now.pillars.map(p => p.ganZhi), old.pillars.map(p => p.ganZhi));
     for (const [i, d] of old.dayun.entries()) {
@@ -44,7 +53,7 @@ for (const inputs of [originalSample(), secondSample()]) {
       assert.equal(step.ganZhi, d.ganZhi);
       assert.equal(d.years.length, step.years.length);
       const r = old.reading;
-      const stem = d.detail && r.usefulGod && r.subPattern && rules.stemSignal(r,
+      const stem = historical && d.detail && r.usefulGod && r.subPattern && rules.stemSignal(r,
         branches.tenGod(old.pillars[2].gan, d.ganZhi[0]), rules.rootProfile(old.pillars));
       for (const [j, y] of d.years.entries()) {
         const year = step.years[j];
@@ -56,7 +65,11 @@ for (const inputs of [originalSample(), secondSample()]) {
           [step.detail, year.detail]), year.year);
         const a = prior.tone;
         const b = result.tone;
-        add(transitions[a] ??= {}, b);
+        add(counts.before, a);
+        add(counts.after, b);
+        if (index < 2) add(transitions[a] ??= {}, b);
+        if (directional(a) && !directional(b)) change.撤回含并见++;
+        if (!directional(a) && directional(b)) change.新增含并见++;
         if (single(a) && !single(b)) change.撤回单向++;
         if (!single(a) && single(b)) change.新增单向++;
         if (single(a) && single(b) && a !== b) {
@@ -75,7 +88,12 @@ for (const inputs of [originalSample(), secondSample()]) {
       }
     }
   }
-  console.log(change);
+  console.log('第' + (index + 1) + '组', counts, change);
 }
-assert.equal(Object.values(flagged).reduce((n, x) => n + x, 0), 274);
-console.log('两组合计', transitions, '原有相反线索的 274 个盘年', flagged);
+console.log('原两组合计', transitions);
+if (historical) {
+  assert.equal(Object.values(flagged).reduce((n, x) => n + x, 0), 274);
+  console.log('原有相反线索的 274 个盘年', flagged);
+} else {
+  assert.equal(seen.size, 240 + 480 + 360 + 240);
+}

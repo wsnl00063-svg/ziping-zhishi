@@ -6,7 +6,7 @@ import { analyzePeriods } from '../src/relations.js';
 import { chapterUrl } from '../src/classics.js';
 import { unresolved } from '../src/luck-sequence.js';
 
-import { originalSample, secondSample } from './fortune-samples.mjs';
+import { originalSample, secondSample, independentSample, validationSample } from './fortune-samples.mjs';
 
 function summarize(sample, expected) {
   let charts = 0;
@@ -64,3 +64,5 @@ function summarize(sample, expected) {
 
 console.log('原样本', summarize(originalSample(), 17993));
 console.log('第二组', summarize(secondSample(), 36055));
+console.log('第三组复核', summarize(independentSample(), 27032));
+console.log('独立验证', summarize(validationSample(), 18069));

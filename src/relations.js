@@ -1,5 +1,5 @@
 import { CLASH, HE, PAIR, completeGroups, element, hideOf, isFormation, knownPillars, roots, tenGod } from './branches.js';
-import { periodChange } from './structure.js';
+import { periodChange, rootKind } from './structure.js';
 
 export { CLASH, HE, PAIR, element, hideOf, roots, tenGod };
 
@@ -33,6 +33,8 @@ export function natalEvidence(input) {
     const hidden = roots(day, zhi);
     return hidden.length ? [NATAL[i][0] + '支' + zhi + '藏' + hidden.join('、')] : [];
   });
+  const shallow = pillars.flatMap(({ zhi }, i) => rootKind(day, zhi) === '阴长生浅根'
+    ? [NATAL[i][0] + '支' + zhi + '为阴长生浅根'] : []);
   const visible = hideOf(month).filter((gan) => stems.some((s) => s.gan === gan));
   const reveals = visible.length ? visible.map((gan) =>
     gan + '透于' + stems.filter((s) => s.gan === gan).map((s) => s.label).join('、')
@@ -42,7 +44,8 @@ export function natalEvidence(input) {
     groups: completeGroups(pillars.map((p) => p.zhi)),
     same,
     reveals,
-    rootText: same.length ? same.join('，') : '原局' + (pillars.length === 4 ? '四' : '已知三') + '支均不藏' + element(day),
+    rootText: same.length || shallow.length ? [...same, ...shallow].join('，') :
+      '原局' + (pillars.length === 4 ? '四' : '已知三') + '支均不藏' + element(day),
     stemText: stems.map((s) => s.label + s.gan + s.god).join('，')
   };
 }
@@ -93,7 +96,8 @@ function periodLayer(previous, current, index) {
   const change = periodChange(previous, current, label, groups);
   const newRoot = change.firstRoot;
   if (newRoot) {
-    headlines.push(zhi + '中有' + same.join('、') + '，日主' + day + '在此得根');
+    headlines.push(same.length ? zhi + '中有' + same.join('、') + '，日主' + day + '在此得根'
+      : '日主' + day + '逢' + zhi + '，按阴长生取浅根');
   } else if (same.length) {
     notes.push(zhi + '中' + same.join('、') + '与日主同属' + element(day));
   }

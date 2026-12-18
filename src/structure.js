@@ -12,6 +12,8 @@ const officer = (god) => ['正官', '七杀'].includes(god);
 const output = (god) => ['食神', '伤官'].includes(god);
 
 export function rootKind(day, branch) {
+  // 《论十干得时不旺失时不弱》点明的两例。作浅根，不改藏干或据此透清。
+  if (day === '乙' && branch === '午' || day === '丁' && branch === '酉') return '阴长生浅根';
   const [first] = hideOf(branch);
   if (!roots(day, branch).length) return '';
   if (element(first) === element(day)) return '本气';
@@ -402,14 +404,15 @@ export function periodChange(previous, current, label, groups) {
   const fromMonth = hideOf(month).includes(gan);
   const wasVisible = previous.some((p, i) => i !== 2 && p.gan === gan);
   const kind = rootKind(day, zhi);
-  const firstRoot = kind && !branches.some(b => roots(day, b).length);
+  const firstRoot = kind && !branches.some(b => rootKind(day, b));
   const clash = branches.includes(CLASH[zhi]);
   const pair = branches.includes(PAIR[zhi]);
   const formations = groups.filter(g => isFormation(g) && g.branches.includes(month));
   const changes = [];
   if (firstRoot) {
     const stem = roots(day, zhi).join('、');
-    changes.push(zhi + '中藏' + stem + '，' + day + element(day) + '在这里有了根');
+    changes.push(stem ? zhi + '中藏' + stem + '，' + day + element(day) + '在这里有了根'
+      : day + '逢' + zhi + '，阴长生只作浅根，未作同气藏干');
   }
   for (const group of formations) {
     const earlier = [...group.branches].filter(b => b !== zhi);

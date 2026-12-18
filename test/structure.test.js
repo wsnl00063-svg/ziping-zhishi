@@ -34,7 +34,7 @@ test('《论十干得时不旺失时不弱》藏干与长生、墓库、余气�
   for (const [day, zhi, expected] of [
     ['壬', '申', '长生'], ['壬', '亥', '本气'], ['壬', '辰', '墓库'], ['壬', '丑', '余气'],
     ['甲', '未', '墓库'], ['乙', '辰', '余气'], ['乙', '戌', ''], ['丁', '丑', ''],
-    ['乙', '午', ''], ['丁', '酉', '']
+    ['乙', '午', '阴长生浅根'], ['丁', '酉', '阴长生浅根']
   ]) assert.equal(rootKind(day, zhi), expected, day + zhi);
   const spring = assessStrength(pillars('庚申 辛卯 甲子 己丑'));
   const autumn = assessStrength(pillars('甲寅 壬申 乙卯 癸亥'));

@@ -25,12 +25,19 @@ export function knownPillars(pillars) {
 
 export const isFormation = group => group.kind === '三合' || group.kind === '三会';
 
-// 《论十干合而不合》：本身之合、受阻、遥隔或争合，不单凭五合定去留。
+// 统一干位判据。争合须待核，既不能作已合去，也不能当作自由干提供救应。
+export function bindingOf(target, stems, combines) {
+  const pairs = combines.filter(c => (c.type === 'adjacent' || c.type === 'spaced') &&
+    c.indices.includes(target.index) && stems.some(s => s.index !== target.index && c.indices.includes(s.index)));
+  const partners = stems.filter(s => s.index !== target.index && pairs.some(p => p.indices.includes(s.index)));
+  const status = !partners.length ? 'free' : partners.length > 1 || pairs.some(c => c.contested) ? 'contested' : 'paired';
+  return { status, partners };
+}
+
 export function binderOf(target, stems, combines) {
   if (!target) return null;
-  const pair = combines.find(c => (c.type === 'adjacent' || c.type === 'spaced') &&
-    !c.contested && c.indices.includes(target.index));
-  return pair ? stems.find(s => s.index !== target.index && pair.indices.includes(s.index)) : null;
+  const { status, partners } = bindingOf(target, stems, combines);
+  return status === 'paired' ? partners[0] : null;
 }
 
 export function completeGroups(branches) {

@@ -1,5 +1,5 @@
 // 八大正格细分支识别与取运核对。下列文字是盘中关系的转述，篇名用于回查正文。
-import { HE, hideOf, roots, tenGod } from './branches.js';
+import { HE, binderOf, hideOf, roots, tenGod } from './branches.js';
 
 const WEALTH = ['正财', '偏财'];
 const RESOURCE = ['正印', '偏印'];
@@ -34,8 +34,17 @@ export function detectSubPattern(reading) {
   if (reading.partial) return null;
   if (reading.contextBranch) return reading.contextBranch;
   const { pattern, usefulGod: god, evidence } = reading;
-  const stems = evidence.stems || [];
+  let stems = evidence.stems || [];
   if (!god) return null;
+  // 月杀另见独官，年月已先合官，日干不能再把它当成可用的官。
+  // 仍保留原有明干和五合记录，只有取运分支改按合后剩下的制化核对。
+  if (pattern === '七杀格' && reading.strength && stems.filter(s => s.god === '正官').length === 1) {
+    const officer = stems.find(s => s.god === '正官');
+    const binder = binderOf(officer, stems, reading.combines || []);
+    if (binder && binder.gan === reading.strength.day && officer.index + binder.index === 1) {
+      stems = stems.filter(s => s !== binder && s !== officer);
+    }
+  }
 
   const hasWealth = hasAny(stems, WEALTH);
   const hasSeal = hasAny(stems, RESOURCE);

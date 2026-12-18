@@ -1,12 +1,15 @@
-import { CLASH, HE, PAIR, completeGroups, element, hideOf, roots, tenGod } from './branches.js';
-import { monthOptions, monthlyChange, keepsMonth } from './luck-month.js';
+import { CLASH, HE, PAIR, completeGroups, element, hideOf, tenGod } from './branches.js';
+import { monthOptions, monthlyChange, keepsMonth, combinedDuty, jointUse } from './luck-month.js';
+import { bindingDuty } from './luck-bindings.js';
+import { balanceOf, balanceSignal, balanceEffects, supportByRoot } from './luck-balance.js';
+import { commonJudgment, compareStrengths } from './luck-alternatives.js';
 import { luJieChoice } from './pattern-context.js';
 import { monthConflict, natalConflict, rootKind, tombImpact } from './structure.js';
 import { detectSubPattern } from './subpattern.js';
 import { analyzePhaseGod } from './zhenquan-rules.js';
-import { GROUP, GOOD, BAD, relativeSignal, stemSignal } from './luck-stems.js';
+import { GROUP, GOOD, BAD, rootProfile, relativeSignal, stemSignal } from './luck-stems.js';
 import { OPEN, SILENT, STABLE, unresolved, orderedEffect, protectedEffect } from './luck-sequence.js';
-import { combine, heldElsewhere, recordEffects, stemTransition, bindingChange, changedRelation,
+import { combine, unavailable, recordEffects, stemTransition, bindingChange, changedRelation,
   roleAfterBinding } from './luck-state.js';
 
 const strongRoot = (gan, zhi) => ['本气', '长生'].includes(rootKind(gan, zhi));
@@ -28,7 +31,7 @@ function meeting(r, gan, god, parent) {
   if (joins.length !== 1 || parent?.ganZhi[0] === target || parent?.ganZhi[0] === gan) return unclear();
   const other = joins[0];
   const role = GROUP[other.god];
-  if (heldElsewhere(r, other) || stems.some(s => s.gan === gan)) return unclear();
+  if (unavailable(r, other) || stems.some(s => s.gan === gan)) return unclear();
   const sign = (tone, why, chapter) => conclusion(tone, subject + '，' + why, chapter);
   if (role === '官' && ['guan_caiyin','guan_cai','guan_yin','guan_plain','guan_shang_yin','guan_shang',
     'lujie_guan_yin','lujie_guan_cai','lujie_guan','yin_guan','yin_guan_shishang','ren_guan'].includes(id)) {
@@ -160,7 +163,7 @@ const ROOT_RULES = {
 };
 
 // 运支只给已经明透、确有制护作用的干提供根。绝不把某支本气视作另透一干。
-// 仅用正面重根和失去唯一稳根这两种可复核的变化，不把所有根一律当喜。
+// 分开核对添重根、无重根时另获浅根，以及唯一重根受冲。
 function rootEffects(pillars, r, zhi, parent, profile) {
   const before = pillars.map(p => p.zhi);
   if (parent) before.push(parent.ganZhi[1]);
@@ -169,7 +172,7 @@ function rootEffects(pillars, r, zhi, parent, profile) {
   const effects = [];
   const rooted = (g, ...args) => effects.push({ ...conclusion(...args), targets: [g] });
   const helpers = r.phaseGod.candidates.filter(c => !c.boundBy.length && c.rescueTarget == null &&
-    !heldElsewhere(r, c));
+    !unavailable(r, c));
   const roles = {
     guan_cai: '财', guan_yin: '印', guan_shang_yin: '印', cai_guan: '官', cai_peiyin: '印',
     yin_guan: '官', yin_guan_shishang: '官', shi_shaying: '印', shi_yin_cai: '财',
@@ -184,7 +187,7 @@ function rootEffects(pillars, r, zhi, parent, profile) {
     'lujie_guan_cai','lujie_guan_yin','ren_guan'].includes(id) && !has('杀')) {
     const officers = r.evidence.stems.filter(s => s.god === '正官');
     if (officers.length === 1 && !r.phaseGod.warnings.length &&
-        !heldElsewhere(r, officers[0])) {
+        !unavailable(r, officers[0])) {
       candidates.push({ ...officers[0], role: '所用正官' });
     }
   }
@@ -195,17 +198,19 @@ function rootEffects(pillars, r, zhi, parent, profile) {
       !profile.财.heavy && !profile.食.heavy) candidates.push(...helpers);
   for (const c of candidates) {
     const name = c.label + c.gan + '（' + c.role + '）';
-    const first = roots(c.gan, zhi).length && !before.some(b => roots(c.gan, b).length);
-    if (!clash && (strongRoot(c.gan, zhi) || first)) {
+    const first = rootKind(c.gan, zhi) && !before.some(b => rootKind(c.gan, b));
+    const shallow = rootKind(c.gan, zhi) && !before.includes(zhi) && !profile.byStem[c.gan].maxDeep &&
+      c.index !== 2 && !r.phaseGod.warnings.length && !r.reversals.length;
+    if (!clash && (strongRoot(c.gan, zhi) || first || shallow)) {
       if (id === 'yin_shishang' && (r.strength.verdict !== '偏强' || !profile.印.deep)) continue;
       if (id === 'cai_sha' && (has('印') || has('官'))) continue;
       if (r.strength.verdict === '偏弱' && '官财食伤'.includes(GROUP[c.god])) continue;
       if (GROUP[c.god] === '财' && has('劫') && !has('食') && !has('官')) continue;
       if (GROUP[c.god] === '印' && has('财') && !has('官')) continue;
-      rooted(c.gan, GOOD, zhi + '为' + name + '添' + rootKind(c.gan, zhi) + '根，助其发挥作用',
+      rooted(c.gan, GOOD, zhi + '为' + name + '添' + rootKind(c.gan, zhi).replace(/根$/, '') + '根，助其发挥作用',
         '论喜忌干支有别', '论支中喜忌逢运透清');
-    } else if (clash && before.filter(b => roots(c.gan, b).length).length === 1 &&
-        strongRoot(c.gan, CLASH[zhi]) && !roots(c.gan, zhi).length &&
+    } else if (clash && before.filter(b => rootKind(c.gan, b)).length === 1 &&
+        strongRoot(c.gan, CLASH[zhi]) && !rootKind(c.gan, zhi) &&
         !before.includes(PAIR[zhi]) && !before.includes(PAIR[CLASH[zhi]])) {
       rooted(c.gan, BAD, zhi + '冲' + CLASH[zhi] + '，' + name + '的唯一重根受冲',
         '论相神紧要','论行运');
@@ -218,7 +223,7 @@ function rootEffects(pillars, r, zhi, parent, profile) {
   for (const s of r.evidence.stems) {
     const role = GROUP[s.god];
     if (!rootedRoles.includes(role) || !hideOf(zhi).includes(s.gan) || !strongRoot(s.gan, zhi) ||
-        candidates.some(c => c.index === s.index) || heldElsewhere(r, s)) continue;
+        candidates.some(c => c.index === s.index) || unavailable(r, s)) continue;
     const rule = stemSignal(r, s.god, profile);
     if (!rule || rule.chapter !== r.subPattern.chapter) continue;
     rooted(s.gan, rule.tone, zhi + '为已透的' + s.label + s.gan + s.god + '添重根。' + rule.reason,
@@ -238,19 +243,8 @@ function rootEffects(pillars, r, zhi, parent, profile) {
     id === 'guan_yin' && profile.官.deep || id === 'shang_daisha' && profile.杀.deep ||
     id === 'cai_sha' && !has('印') && (has('食') || helpers.some(c => c.god === '食神'));
   if (weak && support && (strongRoot(day, zhi) || firstDayRoot)) {
-    rooted(day, GOOD, '身轻，' + zhi + (firstDayRoot ? '使日主首次得' + firstDayRoot + '根' : '为日主添重根') +
+    rooted(day, GOOD, '身轻，' + zhi + (firstDayRoot ? '使日主首次得' + firstDayRoot.replace(/根$/, '') + '根' : '为日主添重根') +
       '，能助身', r.subPattern.chapter, '论十干得时不旺失时不弱');
-  }
-  // 流年支落实大运干的作用。要求大运干本身有明确喜忌且此前无此重根。
-  if (parent && !parent.held?.length && !parent.judgment.pending) {
-    const g = parent.ganZhi[0];
-    if (strongRoot(g, zhi) && !before.some(b => strongRoot(g, b)) &&
-        (rootedRoles.includes(GROUP[tenGod(pillars[2].gan, g)]) || GROUP[tenGod(pillars[2].gan, g)] === '印') &&
-        !r.evidence.stems.some(s => s.gan === HE[g])) {
-      const rule = parent.judgment.effects.find(e => e.source === 'stem' && [GOOD, BAD].includes(e.tone));
-      if (rule) rooted(g, rule.tone, '大运干' + g + '到' + zhi + '才得重根，' + rule.reason,
-        ...rule.chapters, '论支中喜忌逢运透清');
-    }
   }
   return effects;
 }
@@ -269,7 +263,7 @@ function rootedChange(r, state, zhi, profile) {
     const root = rootKind(s.gan, zhi);
     if (!root || old.disturbed || old.count && !strongRoot(s.gan, zhi)) continue;
     const add = (tone, text, chapter = '论用神成败救应') => hits.push({
-      ...conclusion(tone, zhi + '为' + s.label + s.gan + s.god + '添' + root + '根，' + text,
+      ...conclusion(tone, zhi + '为' + s.label + s.gan + s.god + '添' + root.replace(/根$/, '') + '根，' + text,
         chapter, '论支中喜忌逢运透清'), targets: [s.gan]
     });
     if (role === '杀' && ['cai_sha','sha_cai'].includes(id) && !has('食伤印官') && has('财')) {
@@ -348,8 +342,8 @@ function formation(r, group, pillars, profile) {
   const role = kinds.length === 1 ? kinds[0] : null;
   const id = r.subPattern.id;
   const sign = (tone, why) => conclusion(tone, '补齐' + group.name + '，' + why, '论行运成格变格', '论杂气如何取用');
-  if (match.some(s => heldElsewhere(r, s))) return null;
-  const has = roles => r.evidence.stems.some(s => roles.includes(GROUP[s.god]) && !heldElsewhere(r, s));
+  if (match.some(s => unavailable(r, s))) return null;
+  const has = roles => r.evidence.stems.some(s => roles.includes(GROUP[s.god]) && !unavailable(r, s));
   const month = pillars[1].zhi;
   if (month === '辰' && group.branches === '申子辰' && day === '丁' && has('官') && !has('杀伤')) {
     return sign(GOOD, '辰月壬官已透，水局补足官根');
@@ -479,7 +473,7 @@ function phaseEffect(r, gan, god, profile) {
   const helpers = r.phaseGod.candidates;
   if (helpers.length !== 1 || r.phaseGod.warnings.length || r.reversals.length) return null;
   const c = helpers[0];
-  if (c.rescueTarget != null || heldElsewhere(r, c)) return null;
+  if (c.rescueTarget != null || unavailable(r, c)) return null;
   const role = GROUP[c.god];
   const incoming = GROUP[god];
   const has = type => r.evidence.stems.some(s => GROUP[s.god] === type);
@@ -593,6 +587,26 @@ function needsComparison(r, role) {
     COMPARISONS[r.subPattern.id]?.includes(role);
 }
 
+const PRIMARY_PATHS = {
+  guan_plain: ['guan_cai','guan_yin','guan_shang','guan_daisha'],
+  guan_cai: ['guan_caiyin','guan_daisha'], guan_yin: ['guan_caiyin','guan_shang_yin'],
+  guan_shang: ['guan_shang_yin'], cai_plain: ['cai_guan','cai_shisheng','cai_sha','cai_peiyin'],
+  yin_plain: ['yin_guan','yin_sha','yin_cai','yin_shishang'], yin_guan: ['yin_guan_shishang'],
+  yin_sha: ['yin_sha_shishang'], yin_shishang: ['yin_sha_shishang','yin_guan_shishang'],
+  shi_plain: ['shi_shengcai','shi_daisha','shi_xiao'], shi_xiao: ['shi_yin_cai'],
+  shi_daisha: ['shi_shaying'], sha_plain: ['sha_shizhi','sha_yinhua','sha_cai','sha_guan'],
+  shang_plain: ['shang_shengcai','shang_peiyin','shang_daisha'], shang_daisha: ['shang_shaying'],
+  ren_uncontrolled: ['ren_guan','ren_sha'], lujie_guan: ['lujie_guan_cai','lujie_guan_yin'],
+  lujie_cai: ['lujie_cai_shishang'], lujie_sha: ['lujie_sha_shi']
+};
+
+// 已有专条的配合优先。新增另一项互用或带忌仅在尚无结论时补查。
+const ADDITIONAL_PATHS = {
+  guan_cai: ['guan_shang'], cai_plain: ['cai_hurt'],
+  cai_peiyin: ['cai_guan','cai_shisheng','cai_sha'], cai_shisheng: ['cai_sha','cai_guan'],
+  shang_shengcai: ['shang_caiyin'], shang_peiyin: ['shang_caiyin','shang_shaying']
+};
+
 // 大运只补正在生效的配合，不改月令，不使用新干虚构年月时位置。
 // 只在有具体取运分支的变化时复核。原有争合、相神受伤或会局改格时停用。
 function duringLuck(pillars, r, parent, gan, god, profile) {
@@ -608,19 +622,7 @@ function duringLuck(pillars, r, parent, gan, god, profile) {
   const sub = detectSubPattern(view);
   if (!sub || sub.id === r.subPattern.id) return null;
   // 允许大运补全原来的单一路径。不能借此跳到互相竞争的官杀、财印分支。
-  const paths = {
-    guan_plain: ['guan_cai','guan_yin','guan_shang','guan_daisha'],
-    guan_cai: ['guan_caiyin','guan_daisha'], guan_yin: ['guan_caiyin','guan_shang_yin'],
-    guan_shang: ['guan_shang_yin'], cai_plain: ['cai_guan','cai_shisheng','cai_sha','cai_peiyin'],
-    yin_plain: ['yin_guan','yin_sha','yin_cai','yin_shishang'], yin_guan: ['yin_guan_shishang'],
-    yin_sha: ['yin_sha_shishang'], yin_shishang: ['yin_sha_shishang','yin_guan_shishang'],
-    shi_plain: ['shi_shengcai','shi_daisha','shi_xiao'], shi_xiao: ['shi_yin_cai'],
-    shi_daisha: ['shi_shaying'], sha_plain: ['sha_shizhi','sha_yinhua','sha_cai','sha_guan'],
-    shang_plain: ['shang_shengcai','shang_peiyin','shang_daisha'], shang_daisha: ['shang_shaying'],
-    ren_uncontrolled: ['ren_guan','ren_sha'], lujie_guan: ['lujie_guan_cai','lujie_guan_yin'],
-    lujie_cai: ['lujie_cai_shishang'], lujie_sha: ['lujie_sha_shi']
-  };
-  if (!paths[r.subPattern.id]?.includes(sub.id)) return null;
+  if (!PRIMARY_PATHS[r.subPattern.id]?.includes(sub.id)) return null;
   view.subPattern = sub;
   view.phaseGod = analyzePhaseGod(view, [...pillars.map(p => p.zhi), parent.ganZhi[1]]);
   const lead = '大运' + prior + former + '补入后，按“' + sub.label + '”复核，';
@@ -636,6 +638,32 @@ function duringLuck(pillars, r, parent, gan, god, profile) {
   const rule = stemSignal(view, god, profile);
   if (!rule || rule.chapter !== sub.chapter) return null;
   return conclusion(rule.tone, lead + gan + god + '，' + rule.reason, '论行运', rule.chapter);
+}
+
+// 运干已经实有作用，再核「运中加入、年干随后」的取运条款。限于原局的
+// 互用、带忌或救应有明确承接，不能仅因加入了一个字便把原格换掉。
+function activeRule(pillars, r, state, parent, profile) {
+  if (!state.priorFree || !parent || r.contextBranch || r.reversals.length || r.phaseGod.warnings.length ||
+      state.contacts.length || parent.groups.some(g => g.kind === '三合' && g.branches.includes(pillars[1].zhi))) return null;
+  const { prior, incoming } = state;
+  const stems = state.before.stems;
+  if (stems.length !== r.evidence.stems.length + 1 || GROUP[prior.god] === GROUP[incoming.god]) return null;
+  const view = { ...r, evidence: { ...r.evidence, stems } };
+  const sub = detectSubPattern(view);
+  if (!sub) return null;
+  const original = r.subPattern.id;
+  const simple = PRIMARY_PATHS[original]?.includes(sub.id) && !['guan_daisha','sha_guan'].includes(sub.id) &&
+    original !== 'yin_sha' && original !== 'shang_daisha';
+  if (sub.id !== original && !simple && !ADDITIONAL_PATHS[original]?.includes(sub.id)) return null;
+  if (parent.judgment.pending && !['轻重','无条款'].includes(parent.judgment.pending)) return null;
+  if (parent.judgment.pending && !profile.byStem[prior.gan].deep) return null;
+  view.subPattern = sub;
+  view.phaseGod = analyzePhaseGod(view, [...pillars.map(p => p.zhi), parent.ganZhi[1]]);
+  const rule = stemSignal(view, incoming.god, profile) || relativeSignal(view, incoming.god, profile);
+  if (!rule || view.phaseGod.warnings.length) return null;
+  if (sub.id === original && GROUP[prior.god] === '比') return null;
+  return conclusion(rule.tone, '大运' + prior.gan + prior.god + '已透，按“' + sub.label +
+    '”合看' + incoming.gan + incoming.god + '，' + rule.reason.replaceAll('原局','运中'), '论行运', rule.chapter);
 }
 
 // 《论行运》明确分开同五行的干、支。透干帮身只是局部作用，须身轻且未遭合绊才取助。
@@ -666,33 +694,37 @@ function remainingView(pillars, r, parent, state) {
   return view;
 }
 
-function judgePeriod(pillars, natal, layer, profile, parent) {
+function judgePeriod(pillars, natal, layer, profile, parent, scenario = '') {
   const [gan, zhi] = layer.ganZhi;
   const god = tenGod(pillars[2].gan, gan);
   const prefix = gan + '为' + god;
   const month = pillars[1].zhi;
-  const state = stemTransition(natal, layer, parent);
+  const state = stemTransition(natal, layer, parent, scenario);
   const r = remainingView(pillars, natal, parent, state);
   const monthly = monthlyChange(pillars, r, layer, parent);
-  const match = stemSignal(r, god, profile) || relativeSignal(r, god, profile);
-  const joins = meeting(r, gan, god, parent);
-  const order = orderedEffect(natal, gan, god, parent, profile);
+  const balance = balanceOf(r, profile);
+  const match = stemSignal(r, god, profile) || relativeSignal(r, god, profile) ||
+    balanceSignal(r, state, profile, balance);
+  const simulatePair = ['bound','free'].includes(scenario);
+  const joins = simulatePair ? null : meeting(r, gan, god, parent);
+  const order = simulatePair ? null : orderedEffect(natal, gan, god, parent, profile);
   if (order?.replaces && parent.groups.some(g => g.kind === '三合' && g.branches.includes(month))) {
     return undecided('运变', '大运已会动月令，本年虽见' + prefix + '，仍需先辨成格变格', '论行运成格变格');
   }
-  const revised = !joins && (!order || order.pending) && state.priorFree &&
+  const revised = !simulatePair && !joins && (!order || order.pending) && state.priorFree &&
     duringLuck(pillars, r, parent, gan, god, profile);
   const contact = joins || revised || order;
-  const binding = contact?.pending && (roleAfterBinding(r, state, profile) || bindingChange(r, state, profile));
+  const binding = contact?.pending && (roleAfterBinding(r, state, profile) || bindingChange(r, state, profile) ||
+    bindingDuty(r, state, profile));
   const lostFood = r.subPattern.id === 'shi_xiao' &&
-    r.evidence.stems.some(s => s.god === '食神' && heldElsewhere(r, s)) &&
+    r.evidence.stems.some(s => s.god === '食神' && unavailable(r, s)) &&
     !state.before.has('食') && (god === '偏印' || GROUP[god] === '财');
-  const stem = binding || contact || (lostFood && undecided('干合',
+  const stem = scenario === 'bound' ? null : binding || contact || (lostFood && undecided('干合',
     '原透食神已与他干有合，不能径取' + prefix + (god === '偏印' ? '再夺食' : '制枭护食'), '论十干合而不合')) ||
     (monthly?.source === 'stem' && monthly) || directSupport(pillars, r, gan, zhi) || protectedEffect(r, month, gan, god, profile) ||
     (match && conclusion(match.tone, prefix + '，' + match.reason, match.chapter)) ||
     interaction(r, gan, god, state, profile) || phaseEffect(r, gan, god, profile) ||
-    changedRelation(r, state, profile);
+    changedRelation(r, state, profile) || activeRule(pillars, r, state, parent, profile);
   const facts = [];
   const branches = [];
   if (r !== natal && stem) stem.reason = stem.reason.replaceAll('原局', '现有明干中');
@@ -738,7 +770,10 @@ function judgePeriod(pillars, natal, layer, profile, parent) {
     const clash = zhi + '冲月令' + month;
     const type = layer.change.conflictType;
     const tomb = tombImpact(month, r.usefulGod, r.evidence.stems);
-    if (tomb?.type === 'earth' && !forms.length && !hasPenalty) {
+    if (scenario === 'clash' || scenario === 'relieved') {
+      branches.push(conclusion(scenario === 'clash' ? BAD : STABLE,
+        clash + (scenario === 'clash' ? '，假定此冲成立' : '，假定另有牵制使此冲不破'), '论刑冲会合解法'));
+    } else if (tomb?.type === 'earth' && !forms.length && !hasPenalty) {
       // 土财官已透，即使又见库支，也不能将冲动当作冲克。
       branches.push(conclusion(STABLE, clash + '，' + tomb.text, '论墓库刑冲之说'));
     } else if (type === 'weakened' && r.pattern === '正官格') {
@@ -779,7 +814,9 @@ function judgePeriod(pillars, natal, layer, profile, parent) {
     const effects = rootEffects(pillars, r, zhi, parent, profile);
     if (!pillars.some(p => p.zhi === CLASH[zhi]) && parent?.ganZhi[1] !== CLASH[zhi]) {
       const land = landEffect(r, state, zhi, profile);
-      for (const next of [land, ...rootedChange(r, state, zhi, profile)]) {
+      for (const next of [land, ...rootedChange(r, state, zhi, profile),
+        ...balanceEffects(r, state, zhi, profile, balance),
+        ...supportByRoot(r, state, zhi, profile, stem?.replaces === 'stem' ? null : parent)]) {
         if (next && !effects.some(e => e.tone === next.tone && e.targets.includes(next.targets[0]))) effects.push(next);
       }
     }
@@ -789,8 +826,12 @@ function judgePeriod(pillars, natal, layer, profile, parent) {
       // 官已露而遭合、混、重、伤，植根不能当作另有制护。
       if (stem?.tone === BAD && effect.tone === GOOD && effect.targets?.some(g =>
         tenGod(pillars[2].gan, g) === '正官')) continue;
+      // 来官或来杀正是本层之忌，生官之财新添浅根不能作为独立救应。
+      if (stem?.tone === BAD && '官杀'.includes(GROUP[god]) && effect.tone === GOOD &&
+          effect.targets?.some(g => GROUP[tenGod(pillars[2].gan, g)] === '财' && !strongRoot(g, zhi))) continue;
       // 干合去留未明时，不以同一对干所得之根定向。
-      if ((joins || order) && (effect.targets?.some(g => [gan, HE[gan], parent?.ganZhi[0]].includes(g)) || !effect.targets)) continue;
+      if ((joins || order || scenario === 'bound') &&
+          (effect.targets?.some(g => [gan, HE[gan], parent?.ganZhi[0]].includes(g)) || !effect.targets)) continue;
       if (effect.targets?.some(g => parent?.held?.some(index => pillars[index].gan === g))) continue;
       branches.push(effect);
     }
@@ -832,98 +873,43 @@ function judgePeriod(pillars, natal, layer, profile, parent) {
   };
 }
 
-// 无法单定主格时，仅看当层新补出的、正文明确点出的共同配合。
-// 比如官伤同透，运来印能制伤。原局早已存在的财官相生不算本年新增。
-function jointUse(pillars, r, layer, scope, parent) {
-  const [gan, zhi] = layer.ganZhi;
-  const god = tenGod(pillars[2].gan, gan);
-  const role = GROUP[god];
-  const stems = r.evidence.stems;
-  if (layer.groups.some(g => g.kind !== '三会') || zhi === CLASH[pillars[1].zhi] || HE[gan] === parent?.ganZhi[0]) return null;
+// 遇到有合但没有专条能论得失的情形，试查「合住」与「仍可作用」。
+// 合住时按剩余明干重建配合，只认可不需要该合的独立证据。合的本身不计方向。
+function checkedPeriod(pillars, r, layer, profile, parent) {
+  const run = view => judgePeriod(pillars, view, layer, profile, parent);
+  const main = run(r);
+  const month = pillars[1].zhi;
+  // 首次来冲，冲本身只有「损及月令」和「受牵制而未损」两端。
+  // 若牵涉原冲重启、库冲、刑或会动月令，便不只有这两种解释。
+  if (main.pending === '冲合' && CLASH[month] === layer.ganZhi[1] && !'辰戌丑未'.includes(month) &&
+      !pillars.some(p => p.zhi === CLASH[month]) && !layer.groups.length && !r.conflict &&
+      parent?.ganZhi[1] !== CLASH[month] && !parent?.judgment.pending &&
+      main.effects?.some(e => e.source === 'stem' && e.tone === BAD)) {
+    const paths = ['clash','relieved'].map(scenario => ({
+      label: scenario === 'clash' ? '若冲有效' : '若冲受牵制',
+      result: judgePeriod(pillars, r, layer, profile, parent, scenario)
+    }));
+    return commonJudgment(paths, '月冲轻重未明，独立的干上作用仍在', '论刑冲会合解法') || main;
+  }
+  if (main.pending !== '干合') return compareStrengths(r, main, run);
+  if (layer.label !== '流年' || r.reversals.length || r.phaseGod.warnings.length ||
+      parent?.held?.length || parent?.judgment.pending || layer.groups.length) return main;
   const state = stemTransition(r, layer, parent);
-  const positions = state.before.stems;
-  const has = key => positions.some(s => GROUP[s.god] === key);
-  const any = keys => [...keys].some(has);
-  const includes = key => scope?.gods.some(g => GROUP[g] === key);
-  const hit = (tone, why, chapter = '论用神成败救应') => ({
-    ...conclusion(tone, '只就本层配合看，' + gan + god + '出现，' + why, chapter),
-    conditional: true, held: state.target && state.after ? [state.target.index] : []
-  });
-  const targets = stems.filter(s => s.gan === HE[gan]);
-  if (targets.length) {
-    // 尚未决定主格时，合住一方也可以补上禄劫所缺的取清条件。
-    if (targets.length !== 1 || stems.some(s => s.gan === gan) || parent?.ganZhi[0] === gan ||
-        !state.after || stems.some(s => heldElsewhere(r, s)) || !['建禄格','月劫格'].includes(r.pattern)) return null;
-    const bound = GROUP[targets[0].god];
-    if (bound === '杀' && has('财') && !has('官')) return hit(GOOD, '财杀并透，合杀存财', '论建禄月劫');
-    if (bound === '杀' && has('官')) return hit(GOOD, '官杀并透，合杀留官', '论建禄月劫');
-    if (bound === '官' && has('杀') && has('食')) return hit(GOOD, '合官留杀，原有食神可制杀', '论建禄月劫');
-    return null;
-  }
-  if (has(role)) return null;
-  if (['建禄格', '月劫格'].includes(r.pattern)) {
-    if (has('官') && has('杀') && !any('伤食') && !r.conflict) {
-      if (role === '食' && !any('印财')) return hit(GOOD, '禄劫官杀并出，新见食神制杀留官', '论建禄月劫取运');
-      if (role === '财' && !has('劫')) return hit(BAD, '禄劫官杀并出，财再生官杀而未见合制', '论建禄月劫取运');
-    }
-    if (!any('财官杀') && has('食') && role === '杀' && !any('印伤')) {
-      return hit(GOOD, '禄劫新透七杀，原有食神制伏', '论建禄月劫');
-    }
-    if (has('杀') && !any('官食伤印') && role === '财') {
-      return hit(BAD, '禄劫透杀而未制，来财又生杀', '论用神成败救应');
-    }
-    if (has('财') && has('杀') && !any('官印伤食') && role === '食') {
-      return hit(GOOD, '禄劫财杀并透，食神制杀兼生财', '论建禄月劫');
-    }
-    if (!any('官杀财食伤') && has('印')) {
-      if (role === '官') return hit(GOOD, '禄劫新透官，已有印相护');
-      if (role === '杀') return hit(BAD, '禄劫见杀印，无财官，未见制伏');
-    }
-  }
-  if (!scope) return null;
-  if (includes('伤') && includes('财') && has('伤') && has('财') && !any('官印杀') &&
-      role === '杀') return hit(BAD, '伤官生财又见七杀，所生之财转助杀', '论用神成败救应');
-  if (includes('食') && includes('财') && has('食') && has('财') && !any('官印伤杀') && role === '印' &&
-      god === '偏印' && !has('劫')) return hit(BAD, '财用食生，枭印来夺食', '论财取运');
-  if (includes('伤') && includes('印') && has('伤') && has('印') && !any('官财杀劫') &&
-      role === '财' && r.strength.verdict === '偏弱') return hit(BAD, '身轻赖印制伤，财来克印', '论伤官取运');
-  if (includes('官') && includes('伤') && has('官') && has('伤') && !any('财杀') && role === '印') {
-    return hit(GOOD, '原来官伤并透，新印可以制伤护官');
-  }
-  if (includes('财') && includes('印') && has('财') && has('印') && role === '官' && !any('食伤杀')) {
-    return hit(GOOD, '财印之间有官承接，财生官而官生印', '论用神纯杂');
-  }
-  if (includes('财') && includes('官') && has('财') && has('官') && !any('印食伤杀')) {
-    if (role === '伤' || role === '杀') return hit(BAD, '财官本相生，' + (role === '伤' ? '伤官来克官' : '七杀混官'), '论财取运');
-    if (role === '印' && r.strength.verdict === '偏弱') return hit(GOOD, '财官相生，身轻得印扶助', '论行运');
-  }
-  if (includes('食') && includes('财') && has('食') && has('财') && role === '官') {
-    return hit(BAD, '财食相生又遇官，食官相碍', '论财取运');
-  }
-  if (includes('食') && includes('杀') && has('食') && has('杀') && !has('财') && god === '偏印') {
-    return hit(BAD, '食神制杀又见枭印，食神受制', '论行运');
-  }
-  if (includes('印') && includes('官') && has('印') && has('官') && !any('财食伤杀')) {
-    if (role === '杀') return hit(BAD, '官印原相生，七杀又透，原官失清', '论印绶');
-    if (role === '伤') return hit(GOOD, '官有印护，印能制来伤', '论行运');
-  }
-  if (includes('杀') && includes('印') && has('印') && has('杀') && !any('财官食伤')) {
-    if (role === '财') return hit(BAD, '财来坏印助杀，破坏杀印相生', '论印绶取运');
-    if (role === '官') return hit(BAD, '印已用杀，运来正官，官杀混杂', '论行运');
-  }
-  if (includes('官') && includes('伤') && has('官') && has('伤') && !any('财杀印') && role === '财') {
-    return hit(GOOD, '官伤同透，后来之财可以解伤生官（按先后类推）', '论生克先后分吉凶');
-  }
-  if (r.pattern !== '杂气月' || scope.gods.length !== 1 || !includes(role)) return null;
-  // 四库在岁运第一次透清时，检查本命中已有的承接之字。
-  if (role === '官' && any('财印') && !any('杀伤食') && !r.conflict) return hit(GOOD, '月令透官，原有财印可以相辅', '论杂气如何取用');
-  if (role === '官' && has('伤') && !any('财印')) return hit(BAD, '月令透官，但原有伤官克官，缺少财印解救');
-  if (role === '财' && has('杀') && !any('印伤食')) return hit(BAD, '月令透财，财转助未受制的杀');
-  if (role === '财' && has('官') && !any('伤食杀') && r.strength.verdict === '偏强') return hit(GOOD, '财透而生原有之官，身强可任', '论财');
-  if (role === '印' && has('官') && !any('财杀')) return hit(GOOD, '月令透印，原有正官生印');
-  if (role === '食' && has('财') && !any('杀印官')) return hit(GOOD, '月令食神透清，原财得生');
-  if (role === '杀' && has('食') && !any('印官财') && r.strength.verdict === '偏强') return hit(GOOD, '月令透杀，身强有食神制伏');
-  return null;
+  const target = state.target;
+  if (!target || !state.after || target.index === 4 || r.contextBranch ||
+      target.god === r.usefulGod || r.phaseGod.candidates.some(c => c.index === target.index)) return main;
+  const stems = r.evidence.stems.filter(s => s.index !== target.index);
+  const view = { ...r, evidence: { ...r.evidence, stems } };
+  view.subPattern = detectSubPattern(view);
+  if (!view.subPattern || view.subPattern.id !== r.subPattern.id) return main;
+  view.phaseGod = analyzePhaseGod(view, pillars.map(p => p.zhi));
+  const residual = rootProfile(pillars, parent?.ganZhi[1], state.priorFree ? state.prior.gan : null, [target.index]);
+  const bound = judgePeriod(pillars, view, layer, residual, parent, 'bound');
+  if (unresolved(bound.tone)) return main;
+  const free = judgePeriod(pillars, r, layer, profile, parent, 'free');
+  const name = state.incoming.gan + '与' + target.label + target.gan;
+  return commonJudgment([{ label: '若两干受合', result: bound }, { label: '若仍能各自作用', result: free }],
+    name + '去留未明，分开核对', '论十干合而不合') || main;
 }
 
 function byOptions(pillars, r, layer, profile, parent) {
@@ -931,31 +917,38 @@ function byOptions(pillars, r, layer, profile, parent) {
   if (monthly) return monthly;
   const options = monthOptions(pillars, r, parent, layer);
   const unchosen = () => undecided('无分支', r.pattern + '尚未确定取用，现有条件不能单定本层喜忌', '论行运');
-  const joint = jointUse(pillars, r, layer, options, parent);
+  const joint = jointUse(pillars, r, layer, options, parent) || combinedDuty(pillars, r, layer, options, parent, profile);
   if (!options) return joint || unchosen();
-  const { gods, chapter } = options;
+  const { gods, chapter, relation } = options;
   const results = [];
   for (const god of gods) {
     const view = { ...r, pattern: god + '格', usefulGod: god, contextBranch: null };
     if (['比肩','劫财'].includes(god)) {
       const choice = luJieChoice(r.evidence.stems, r.combines);
-      if (!choice?.selected.length) return joint || unchosen();
+      if (!choice?.selected.length) {
+        results.push(unchosen());
+        continue;
+      }
       view.pattern = '月劫格';
       view.usefulGod = choice.selected[0].god;
       view.contextBranch = choice.branch;
     }
     view.conflict = natalConflict(pillars.map(p => p.zhi), view.usefulGod, r.evidence.stems);
     view.subPattern = detectSubPattern(view);
-    if (!view.subPattern) return unchosen();
+    if (!view.subPattern) {
+      results.push(unchosen());
+      continue;
+    }
     view.phaseGod = analyzePhaseGod(view, pillars.map(p => p.zhi));
-    const item = judgePeriod(pillars, view, layer, profile, parent);
+    const item = checkedPeriod(pillars, view, layer, profile, parent);
     results.push(item);
   }
   const names = gods.join('、');
   const tone = results[0].tone;
   if (unresolved(tone) || results.some(item => item.tone !== tone)) {
-    if (joint && results.every(x => unresolved(x.tone) || x.tone === joint.tone)) {
-      joint.chapters.push(chapter);
+    if (joint && results.every(x => x.tone === joint.tone || unresolved(x.tone) &&
+        !(x.effects || []).some(e => e.tone !== STABLE && e.tone !== joint.tone))) {
+      joint.chapters = [...new Set([...joint.chapters, chapter])];
       return joint;
     }
     const row = results.length === 1
@@ -964,11 +957,12 @@ function byOptions(pillars, r, layer, profile, parent) {
         '取' + gods[i] + '则' + x.tone).join('，') + '。原局主次未定', chapter);
     row.chapters = [...new Set([chapter, ...results.flatMap(x => x.chapters)])];
     row.effects = results.length === 1 ? results[0].effects : [];
+    if (relation) row.reason = '先核' + relation + '，' + row.reason;
     row.evidence = results.length === 1 ? results[0].evidence : results.flatMap((x, i) =>
       ['取' + gods[i] + '时，' + x.reason + '。', ...(x.evidence || [])]);
     return row;
   }
-  const lead = gods.length > 1 ? '按' + names + '分别推演均' + tone :
+  const lead = gods.length > 1 ? (relation ? '先核' + relation + '，' : '') + '按' + names + '分别推演均' + tone :
     '按' + options.source + names + '推演';
   return {
     tone, conditional: true, reason: lead + '。' + [...new Set(results.map(x => x.reason))].join('。'),
@@ -982,7 +976,7 @@ function byOptions(pillars, r, layer, profile, parent) {
 
 export function periodVerdict(pillars, r, layer, profile, parent = null) {
   if (!layer || layer.ganZhi === '童限') return null;
-  const judge = r.usefulGod && r.subPattern ? judgePeriod : byOptions;
+  const judge = r.usefulGod && r.subPattern ? checkedPeriod : byOptions;
   const result = judge(pillars, r, layer, profile, parent);
   const effects = result.effects || (result.pending ? [] : recordEffects([{ source: 'stem', ...result }]));
   return { ...result, effects, reason: result.reason + '。' };

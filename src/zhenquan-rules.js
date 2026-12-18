@@ -1,4 +1,4 @@
-import { CLASH, HE, PAIR, binderOf, element, hideOf, isFormation, knownPillars, roots, tenGod } from './branches.js';
+import { CLASH, HE, PAIR, binderOf, bindingOf, element, hideOf, isFormation, knownPillars, roots, tenGod } from './branches.js';
 import { evaluateLuckMatch } from './subpattern.js';
 import { evaluateSpecialLuck } from './zhenquan-advanced.js';
 
@@ -28,6 +28,9 @@ export function analyzeStemCombines(input) {
     const partner = HE[p.gan];
     const matches = [];
     pillars.forEach((other, j) => {
+      // 年月两干先合，乙日见年庚月乙、丁日见年丁月壬同理。
+      // 日主自身的合仍展示，不能把日主再算作争合的第三干。
+      if (j === 2 && idx < 2 && pillars[1 - idx].gan === partner) return;
       if (j !== idx && other.gan === partner) matches.push(j);
     });
     if (matches.length > 1) counts.set(idx, matches);
@@ -90,6 +93,18 @@ export function analyzeStemCombines(input) {
     }
   }
 
+  // 先排除中隔克制、不能成立的那一合，再判断是否真有两干相争。
+  for (const [idx, matches] of counts) {
+    const possible = matches.filter(other => !items.some(c => c.type === 'blocked' &&
+      c.indices.includes(idx) && c.indices.includes(other)));
+    if (possible.length < 2) counts.delete(idx);
+    else counts.set(idx, possible);
+  }
+  for (const item of items) {
+    if (item.contested && (item.type === 'blocked' || !item.indices.some(i => counts.has(i)))) {
+      item.contested = false;
+    }
+  }
   counts.forEach((matches, idx) => {
     if (idx === 0 && matches.join() === '1,3' && pillars[2].gan !== pillars[0].gan) {
       const retain = pillars[2].gan === '甲' && '寅卯'.includes(pillars[1].zhi) &&
@@ -410,8 +425,7 @@ export function analyzePhaseGod(reading, branches) {
   for (const c of candidates) {
     if (!summaries.has(c.role)) summaries.set(c.role, []);
     summaries.get(c.role).push(describe(c));
-    const binders = stems.filter(s => s.index !== c.rescueTarget && s.gan === HE[c.gan] &&
-      !combines.some(pair => ['far','blocked'].includes(pair.type) && pair.indices.includes(c.index) && pair.indices.includes(s.index)));
+    const binders = bindingOf(c, stems, combines).partners.filter(s => s.index !== c.rescueTarget);
     c.boundBy = binders.map(s => s.index);
     if (binders.length) {
       warnings.push(`《论相神紧要》：${describe(c)}（${c.role}）遇${binders.map(describe).join('、')}相合，须核是否“相神被合伤”`);

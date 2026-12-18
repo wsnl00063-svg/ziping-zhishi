@@ -1,4 +1,4 @@
-import { HE, tenGod } from './branches.js';
+import { HE, bindingOf, tenGod } from './branches.js';
 import { GROUP, GOOD, BAD } from './luck-stems.js';
 import { MIXED, OPEN, STABLE, unresolved } from './luck-sequence.js';
 
@@ -15,8 +15,8 @@ export function recordEffects(facts) {
   }));
 }
 
-export function heldElsewhere(r, stem) {
-  return r.combines.some(p => ['adjacent', 'spaced'].includes(p.type) && p.indices.includes(stem.index));
+export function unavailable(r, stem) {
+  return bindingOf(stem, r.evidence.stems, r.combines).status !== 'free';
 }
 
 function roles(stems) {
@@ -29,7 +29,7 @@ function roles(stems) {
 
 // 明干各占一位。日主与己身之合不当作他干合去。地支不能凭本气获得天干席位。
 // 原局、运、年分别建快照。运干已合住的原干，不再作为流年中的自由制护者。
-export function stemTransition(r, layer, parent) {
+export function stemTransition(r, layer, parent, scenario = '') {
   const visible = r.evidence.stems;
   const day = r.strength.day;
   const step = (l, index) => ({
@@ -37,17 +37,17 @@ export function stemTransition(r, layer, parent) {
   });
   const incoming = step(layer, parent || layer.label === '流年' ? 5 : 4);
   const prior = parent && step(parent, 4);
-  const free = visible.filter(s => !heldElsewhere(r, s) && !parent?.held?.includes(s.index));
+  const free = visible.filter(s => !unavailable(r, s) && !parent?.held?.includes(s.index));
   const priorAvailable = prior && !parent.held?.length && !visible.some(s => HE[prior.gan] === s.gan);
   const priorFree = priorAvailable && !['会局', '冲合', '库冲', '运变', '分支未合'].includes(parent.judgment?.pending);
   const before = roles(priorFree ? [...free, prior] : free);
   const all = prior ? [...visible, prior] : visible;
-  const contacts = all.filter(s => s.gan === HE[incoming.gan]);
+  const contacts = scenario === 'free' ? [] : all.filter(s => s.gan === HE[incoming.gan]);
   const target = contacts.length === 1 ? contacts[0] : null;
   const contested = contacts.length > 0 && (!target || !before.stems.includes(target) ||
     all.some(s => s.gan === incoming.gan));
-  const after = contested ? null : roles(target ? before.stems.filter(s => s !== target)
-    : [...before.stems, incoming]);
+  const after = scenario === 'bound' ? before : contested ? null :
+    roles(target ? before.stems.filter(s => s !== target) : [...before.stems, incoming]);
   const priorStem = !parent?.judgment?.pending && parent?.judgment?.effects.find(e => e.source === 'stem');
   return { before, after, incoming, prior, priorFree, priorUncertain: priorAvailable && !priorFree,
     target, contacts, contested,
@@ -125,7 +125,7 @@ export function bindingChange(r, state, profile) {
   for (const [key, link] of old) {
     if (next.has(key) || !link.actors.includes(target) || link.actors.length !== 1) continue;
     if (key === '护官' && after.has('财') && !after.has('伤食')) continue;
-    if (key === '护官' && r.evidence.stems.some(s => s.god === '正官' && heldElsewhere(r, s))) continue;
+    if (key === '护官' && r.evidence.stems.some(s => s.god === '正官' && unavailable(r, s))) continue;
     if (key === '夺财' && (!profile.财.light || r.strength.verdict !== '偏强')) continue;
     if (key === '坏印' && (profile.印.heavy || r.strength.verdict === '偏强')) continue;
     if (key === '食杀' || key === '混杂' && !after.has('官杀')) continue;

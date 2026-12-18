@@ -175,7 +175,9 @@ export function annualForecast(input, r, layers, year) {
     : revised ? '流年改变了' + annual.replaces.map(k => k === 'month' ? '月令冲合' : '运干的制护').join('和') +
       '，按变化后仍有效的条件判断。' + (tone === MIXED ? '另有未解的相反作用。' : '')
     : tone === STABLE ? '本年有制护，未见明确的新增顺逆。'
-    : annual.conditional ? '原局主次未定，仅就岁运新增的配合判断。'
+    : annual.conditional && !r.usefulGod ? '原局主次未定，仅就岁运新增的配合判断。'
+    : annual.conditional ? '分别核对尚未确定的条件后，流年方向一致。' +
+      (tone === MIXED && annual.tone !== MIXED ? '另有大运中的相反作用。' : '')
     : tone === MIXED ? '有利与不利条件各有依据，未见彼此消解。'
     : !fortune ? '尚未起运，流年直接对照原局。'
     : fortune.tone === tone ? '大运与流年指向一致。' : '主要依据这年的变化。';

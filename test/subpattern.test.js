@@ -277,10 +277,19 @@ test('《论建禄月劫》袁内阁与娄参政两例区分合杀存财、合�
   assert.match(monthly.phaseGod.summary, /年干壬劫财/);
 });
 
-test('禄劫财杀无合、遥合、日干自合或争合均不代替合杀存财的证据', () => {
+test('《论十干配合性情》年己月甲先合，日主甲不争，禄劫须再查余杀制伏', () => {
+  const r = read('己巳 甲寅 甲子 庚午');
+  assert.equal(r.usefulGod, '七杀');
+  assert.equal(r.subPattern.id, 'lujie_sha_cai');
+  assert.equal(r.status, '待核');
+  assert.match(r.path, /合财存杀/);
+  assert.ok(!r.combines.some(c => c.contested));
+});
+
+test('禄劫财杀无合、遥合、日干自合均不代替合杀存财的证据', () => {
   for (const text of [
     '戊辰 乙亥 壬午 丙午', '戊辰 丙亥 壬午 癸卯',
-    '戊辰 丁亥 壬午 甲辰', '己巳 甲寅 甲子 庚午'
+    '戊辰 丁亥 壬午 甲辰', '己巳 庚寅 甲子 甲戌'
   ]) {
     const r = read(text);
     assert.equal(r.pattern, '建禄格');

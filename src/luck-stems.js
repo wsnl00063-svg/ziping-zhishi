@@ -1,4 +1,4 @@
-import { CLASH, binderOf, element, hideOf, tenGod } from './branches.js';
+import { CLASH, binderOf, bindingOf, element, hideOf, tenGod } from './branches.js';
 import { rootKind } from './structure.js';
 
 // 分支取自月令格局。只列无须再比较两神轻重就能分明的运干，未列的字不自动反取。
@@ -57,9 +57,13 @@ export function rootProfile(pillars, priorBranch = null, priorStem = null, held 
     const kinds = stable.map(p => rootKind(gan, p.zhi)).filter(Boolean);
     const deep = kinds.filter(k => k === '本气' || k === '长生').length;
     const exposed = exposedStems.some(g => element(g) === element(gan));
-    const disturbed = places.some(p => !stable.includes(p) && rootKind(gan, p.zhi));
+    const disputed = places.filter(p => !stable.includes(p)).map(p => rootKind(gan, p.zhi)).filter(Boolean);
+    const disturbed = disputed.length > 0;
     profile.byStem[gan] = {
       gan, disturbed, count: kinds.length, deepCount: deep,
+      maxCount: kinds.length + disputed.length,
+      maxDeep: deep + disputed.filter(k => k === '本气' || k === '长生').length,
+      inSeason: stable.includes(pillars[1]) && rootKind(gan, pillars[1].zhi) === '本气',
       deep: deep > 0, heavy: deep >= 2 || deep === 1 && exposed && kinds.length >= 2,
       light: !disturbed && deep === 0 && kinds.length <= 1
     };
@@ -74,17 +78,28 @@ export function rootProfile(pillars, priorBranch = null, priorStem = null, held 
     profile[category] = roots.length === 1 ? roots[0] : {
       deep: roots.every(r => r.deep), heavy: roots.every(r => r.heavy), light: roots.every(r => r.light),
       disturbed: roots.some(r => r.disturbed), count: Math.min(...roots.map(r => r.count)),
+      maxCount: Math.max(...roots.map(r => r.maxCount)), maxDeep: Math.max(...roots.map(r => r.maxDeep)),
+      inSeason: roots.every(r => r.inSeason),
       deepCount: Math.min(...roots.map(r => r.deepCount))
     };
   }
   return profile;
 }
 
-// 《论偏官取运》问的是双方相较。只在重根、总根数同向且没有冲根争议时分轻重。
+// 《论偏官取运》问的是双方相较。只在存疑的根不改变比较结果时分轻重。
 export function compareRoots(left, right) {
-  if (left.disturbed || right.disturbed) return '待核';
-  if (left.deepCount > right.deepCount && left.count >= right.count) return '左重';
-  if (right.deepCount > left.deepCount && right.count >= left.count) return '右重';
+  // 有冲根、正偏两干根气不一时，分别取最低与最高可能值。
+  // 弱方连存疑的根全算上仍较轻，才允许比较。冲根本身不充作稳根。
+  const greater = (a, b) => a.deepCount > (b.maxDeep ?? b.deepCount) &&
+    a.count >= (b.maxCount ?? b.count) && (!b.inSeason || a.inSeason || a.deepCount >= 2);
+  if (greater(left, right)) return '左重';
+  if (greater(right, left)) return '右重';
+  if (left.disturbed || right.disturbed ||
+      [left, right].some(x => x.maxDeep > x.deepCount || x.maxCount > x.count)) return '待核';
+  if (left.deepCount && left.deepCount === right.deepCount) {
+    if (left.count > right.count && left.inSeason && !right.inSeason) return '左重';
+    if (right.count > left.count && right.inSeason && !left.inSeason) return '右重';
+  }
   if (left.deepCount && left.deepCount === right.deepCount && left.count === right.count) return '相当';
   return '待核';
 }
@@ -105,7 +120,7 @@ export function relativeSignal(r, god, profile) {
   const help = reason => sign(GOOD, reason);
   if (r.phaseGod.warnings.length || r.reversals.length) return null;
   const free = kinds => r.evidence.stems.filter(s => kinds.includes(GROUP[s.god]) &&
-    !binderOf(s, r.evidence.stems, r.combines));
+    bindingOf(s, r.evidence.stems, r.combines).status === 'free');
   // 财食轻重须相对于日主看。两者分居轻重两侧，或只有一个可比时不取。
   if (['cai_shisheng','shi_shengcai'].includes(id) && !has('官杀印') &&
       !profile.财.disturbed && !profile.食.disturbed && !day.disturbed) {
@@ -255,7 +270,7 @@ export function stemSignal(r, god, profile) {
     if (id === 'cai_plain') {
       if ('比劫'.includes(kind) && profile.财.light && strong) return hit(BAD, '财轻身重，比劫再来争财', '论用神成败救应');
       if (kind === '伤' && !profile.财.heavy && stems.some(s =>
-          '比劫'.includes(GROUP[s.god]) && !binderOf(s, stems, r.combines))) {
+          '比劫'.includes(GROUP[s.god]) && bindingOf(s, stems, r.combines).status === 'free')) {
         return hit(GOOD, '比劫已透，伤官可化劫生财', '论四凶神能成格');
       }
     }
@@ -456,8 +471,10 @@ export function stemSignal(r, god, profile) {
   if (['正印格','偏印格'].includes(pattern)) {
     if (kind === '财' && id === 'yin_plain' && strong && profile.印.heavy && profile.财.light) return hit(GOOD, '身强印重，根轻之财可减其过', '论印绶');
     if (kind === '杀' && id === 'yin_cai' && !has('劫')) return hit(BAD, '印财相见，再透杀则财既损印又生杀', '论用神因成得败因败得成');
-    if (kind === '财' && id === 'yin_guan_shishang' && !has('劫') && !profile.印.heavy) {
-      return hit(BAD, '印制食伤以护官，财来牵制护官之印', '论相神紧要');
+    // 《论印绶取运》用官带伤食一节没有把财列作一概所忌。
+    // 只有另证「印轻逢财」才用成败条，强弱未明不能充作印轻。
+    if (kind === '财' && id === 'yin_guan_shishang' && !has('劫') && profile.印.light) {
+      return hit(BAD, '印轻逢财，护官制伤之印受损', '论用神成败救应');
     }
     if (kind === '财' && id === 'yin_guan' && profile.印.light && !has('劫')) return hit(BAD, '印轻而财克印，未见劫财护印', '论用神成败救应');
     if (kind === '印' && id === 'yin_guan' && weak) return hit(GOOD, '官印相生，身轻得印助身', '论行运');
