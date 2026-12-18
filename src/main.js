@@ -82,7 +82,7 @@ setInterval(renderLiveClock, 1000);
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  submitForm();
+  submitForm({ scrollToResult: true });
 });
 form.addEventListener('change', () => {
   syncForm();
@@ -260,7 +260,7 @@ function footer() {
   ]);
 }
 
-function submitForm({ preserveSelection = false } = {}) {
+function submitForm({ preserveSelection = false, scrollToResult = false } = {}) {
   const error = app.querySelector('[data-error]');
   try {
     activeClassic = null;
@@ -288,6 +288,9 @@ function submitForm({ preserveSelection = false } = {}) {
     error.hidden = true;
     renderClassics();
     renderResult();
+    if (scrollToResult) {
+      app.querySelector('[data-result]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   } catch (err) {
     error.hidden = false;
     error.textContent = err.message || '排盘失败';
@@ -687,39 +690,6 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
         h('span', {}, `流时 ${summary.hourText}`)
       ])
     ]),
-    relationPanel(h, chart, layers),
-    forecastPanel(view, dayun),
-    h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
-      h('summary', {}, '查看完整排盘与时间校正'),
-      h('div', { class: 'facts' }, [
-        fact('盘主', chart.name || '未命名'),
-        fact('性别', chart.gender),
-        fact('钟表时间（北京）', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
-        fact(chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）', chart.correctedText + (chart.unknownHour ? '（估）' : '')),
-        fact('公历', chart.unknownHour ? chart.solarText.slice(0, 10) : chart.solarText),
-        fact('农历', chart.lunarText),
-        fact('年柱生肖', chart.zodiac),
-        fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
-        fact('节气（北京）', `${chart.jie.prev} → ${chart.jie.next}`),
-        fact('起运（北京）', yunText(chart) + (chart.unknownHour ? '（估）' : '')),
-        fact('时间校正', correctionText(chart))
-      ]),
-      h('div', { class: 'pillars' }, chart.pillars.map((pillar, i) =>
-        chart.unknownHour && i === 3 ? h('article', { class: 'pillar' }, '时柱不详') : pillarCard(pillar)
-      )),
-      chart.unknownHour && h('p', { class: 'note' }, '五行只统计已知三柱。起运时间按正午估算。'),
-      h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
-        item.name,
-        h('b', {}, String(item.count)),
-        h('div', { class: 'bar' }, [h('i', { style: `width:${Math.min(100, item.count * 12)}%` })])
-      ]))),
-      h('div', { class: 'extra' }, [
-        fact('胎元', chart.taiYuan),
-        fact('胎息', chart.taiXi),
-        fact('命宫', chart.unknownHour ? '不详' : chart.mingGong),
-        fact('身宫', chart.unknownHour ? '不详' : chart.shenGong)
-      ])
-    ]),
     h('div', { class: 'period-nav' }, [
       h('h2', {}, '选择时间'),
       h('button', { type: 'button', class: 'quiet', onclick: () => {
@@ -762,7 +732,40 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
       index === selection.hour,
       () => { selection = { ...selection, hour: index }; renderResult(); }
     ))),
+    forecastPanel(view, dayun),
     zhenquanSection(chart, layers, [dayun.detail, year.detail, month.detail], view),
+    relationPanel(h, chart, layers),
+    h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
+      h('summary', {}, '查看完整排盘与时间校正'),
+      h('div', { class: 'facts' }, [
+        fact('盘主', chart.name || '未命名'),
+        fact('性别', chart.gender),
+        fact('钟表时间（北京）', `${chart.unknownHour ? `${chart.clockText}（估）` : chart.clockText}${chart.sourceCalendar === 'lunar' ? '，由农历换算' : ''}`),
+        fact(chart.longitudeMinutes == null ? '日时用时（北京）' : '日时用时（真太阳时）', chart.correctedText + (chart.unknownHour ? '（估）' : '')),
+        fact('公历', chart.unknownHour ? chart.solarText.slice(0, 10) : chart.solarText),
+        fact('农历', chart.lunarText),
+        fact('年柱生肖', chart.zodiac),
+        fact('日主', `${chart.dayMaster}${chart.dayMasterElement}`),
+        fact('节气（北京）', `${chart.jie.prev} → ${chart.jie.next}`),
+        fact('起运（北京）', yunText(chart) + (chart.unknownHour ? '（估）' : '')),
+        fact('时间校正', correctionText(chart))
+      ]),
+      h('div', { class: 'pillars' }, chart.pillars.map((pillar, i) =>
+        chart.unknownHour && i === 3 ? h('article', { class: 'pillar' }, '时柱不详') : pillarCard(pillar)
+      )),
+      chart.unknownHour && h('p', { class: 'note' }, '五行只统计已知三柱。起运时间按正午估算。'),
+      h('div', { class: 'elements' }, chart.elements.map((item) => h('div', { class: elementClass(item.name) }, [
+        item.name,
+        h('b', {}, String(item.count)),
+        h('div', { class: 'bar' }, [h('i', { style: `width:${Math.min(100, item.count * 12)}%` })])
+      ]))),
+      h('div', { class: 'extra' }, [
+        fact('胎元', chart.taiYuan),
+        fact('胎息', chart.taiXi),
+        fact('命宫', chart.unknownHour ? '不详' : chart.mingGong),
+        fact('身宫', chart.unknownHour ? '不详' : chart.shenGong)
+      ])
+    ]),
     h('details', { class: 'reference', 'data-section': 'cards' }, [
       h('summary', {}, '查看大运、流年、流月、流日、流时详情'),
       h('p', { class: 'note' }, `流月起止（北京时间）　${summary.exact}`),
@@ -857,6 +860,21 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
         ])
       ])
     ]),
+    h('div', { class: 'period-nav' }, [
+      h('h2', {}, `选择大运（${chart.yun.forward ? '顺排' : '逆排'} 8 步对照《取运》）`),
+      h('button', { type: 'button', class: 'quiet', onclick: () => {
+        selection = defaultSelection(chart);
+        renderResult();
+      } }, '回到第1运')
+    ]),
+    luckBlock('大运', chart.dayun.map((item, index) => luckButton(
+      item.stepLabel,
+      item.detail,
+      chart.yun.forward ? '顺行' : '逆行',
+      index === selection.dayun,
+      () => { selection = { ...selection, dayun: index }; renderResult(); }
+    ))),
+    zhenquanSection(chart, layers, [dayun.detail]),
     relationPanel(h, chart, layers),
     h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
       h('summary', {}, '查看完整四柱与藏干五行'),
@@ -873,21 +891,6 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
         fact('身宫', chart.shenGong)
       ])
     ]),
-    h('div', { class: 'period-nav' }, [
-      h('h2', {}, `选择大运（${chart.yun.forward ? '顺排' : '逆排'} 8 步对照《取运》）`),
-      h('button', { type: 'button', class: 'quiet', onclick: () => {
-        selection = defaultSelection(chart);
-        renderResult();
-      } }, '回到第1运')
-    ]),
-    luckBlock('大运', chart.dayun.map((item, index) => luckButton(
-      item.stepLabel,
-      item.detail,
-      chart.yun.forward ? '顺行' : '逆行',
-      index === selection.dayun,
-      () => { selection = { ...selection, dayun: index }; renderResult(); }
-    ))),
-    zhenquanSection(chart, layers, [dayun.detail]),
     h('details', { class: 'reference', 'data-section': 'cards' }, [
       h('summary', {}, '查看所选大运详情'),
       h('div', { class: 'flow-cards' }, [
@@ -957,7 +960,7 @@ function forecastPanel(view, dayun) {
     h('p', {}, report.basis),
     conditionPanel(report.conditions),
     h('p', { class: 'forecast-observation' }, [
-      h('strong', {}, trial ? '试算说明　' : '现实推测 · 待验证　'), report.prediction
+      h('strong', {}, trial ? '试算说明　' : '盘面走势参考　'), report.prediction
     ]),
     h('details', { 'data-section': 'forecast-proof' }, [
       h('summary', {}, '查看推演过程与原著依据'),

@@ -5,7 +5,7 @@ import { conditionText } from './luck-conditions.js';
 import { reconcile } from './luck-state.js';
 import { MIXED, OPEN, STABLE, unresolved } from './luck-sequence.js';
 
-export const FORTUNE_NOTE = '吉凶按《子平真诠》的格局喜忌推演。流年从立春算起，按取运法类推。平稳只指本层有制护，规则未覆盖表示本站尚无足够依据。现实推测是本站的对照假设，不能可靠预知具体事件。';
+export const FORTUNE_NOTE = '以上按《子平真诠》格局喜忌与生克先后推演，流年以立春分界；仅供格局核对参考，不作现实具体事件断语。';
 
 function natalVerdict(r) {
   const seq = r.sequence;
@@ -119,26 +119,28 @@ function natalVerdict(r) {
   return describe(OPEN, r.primaryNote || r.path || r.reasons[0]);
 }
 
-// 现代生活中的观察指标是可被反例推翻的假设，不作古文引语，也不反向调整命盘。
-const THEMES = {
-  官: ['职责与考评', '更可能获得正式分工、通过考评或落实任命', '更可能遇到职责调整、评审退回或任命推迟'],
-  财: ['收入与结算', '约定的报酬或款项更可能按期到账', '更可能出现回款延期或实际报酬低于约定'],
-  印: ['学习与支持', '申请的培训、资格或协助更可能落实', '学习安排或已申请的支持更可能中断、延期'],
-  食: ['成果交付', '准备中的作品或项目更可能如期交付', '交付前更可能反复返工或延后验收'],
-  杀: ['任务压力', '限期任务更可能按期完成并通过验收', '限期任务更可能临时加码或未能按期完成']
+// 用神主线白话说明：只反映盘面生护与冲克走势，不硬套职场或现实生活事件模板。
+const FOCUS_LABELS = {
+  官: '正官格局主线',
+  财: '财星格局主线',
+  印: '印绶格局主线',
+  食: '食伤格局主线',
+  伤: '食伤格局主线',
+  杀: '七杀格局主线'
 };
 
 function observation(r, tone) {
   const kind = GROUP[r.usefulGod];
-  const topic = THEMES[kind] || (kind === '伤' || r.usefulGod === '食伤' ? THEMES.食 :
-    r.usefulGod === '财星' ? THEMES.财 : THEMES.官);
-  const [name, good, bad] = topic;
-  if (tone === STABLE) return '本层有制护，未见明确的新增顺逆，不能据此推断现实中的事情没有变化。';
-  if (!r.usefulGod) return unresolved(tone) ? '取用还未确定，无法从这组条件推出具体事件。'
-    : '本层可辨生克方向，尚不能指定某一类现实事件。';
-  if (unresolved(tone)) return '对' + name + '缺少可区分顺逆的依据，不作单向预测。';
-  if (tone === MIXED) return name + '方面可能有反复，同一件事可能先有进展，又遇到延期或调整。';
-  return name + '方面，' + (tone === GOOD ? good : bad) + '。';
+  const name = FOCUS_LABELS[kind] || (r.usefulGod === '食伤' ? '食伤格局主线' :
+    r.usefulGod === '财星' ? '财星格局主线' : '原局取用主线');
+  if (tone === STABLE) return '本层有制护相随，未见明确新增顺逆，整体偏稳。';
+  if (!r.usefulGod) return unresolved(tone) ? '原局取用主线尚未单一确定，暂不给单向走势结论。'
+    : '本层可辨生克方向，但仍须结合原局主格参看。';
+  if (unresolved(tone)) return '就' + name + '而言，尚缺可单向定论的依据，宜先核清原局轻重或合冲去留。';
+  if (tone === MIXED) return '就' + name + '而言，生护与克损同见，节奏易有反复，宜两面兼看。';
+  return '就' + name + '而言，' + (tone === GOOD
+    ? '生护得力、顺用较畅，利于原有格局展开。'
+    : '易遇克损、混杂或牵制之阻，须留意原有格局失衡。');
 }
 
 const PENDING = {
@@ -187,7 +189,7 @@ export function annualForecast(input, r, layers, year) {
     ...(fortune ? [{ title: '大运 · ' + layers[0].ganZhi, ...fortune }] : []),
     { title: '流年 · ' + layers[1].ganZhi + (blocked ? '（仅看流年）' : ''), ...annual }
   ];
-  const outlook = pending === '运中待核' ? '大运与流年的证据尚未理清，暂不推测年度事件。'
+  const outlook = pending === '运中待核' ? '大运与流年的证据尚未理清，暂不给出单向走势参考。'
     : unresolved(tone) && fortune && !unresolved(fortune.tone) && fortune.tone !== STABLE
     ? '仅就这步大运看，' + observation(r, fortune.tone)
     : unresolved(tone) && natal.tone !== OPEN ? '仅就原局长期倾向看，' + observation(r, natal.tone)
@@ -229,7 +231,7 @@ export function periodReason(row) {
 
 export function forecastText(report) {
   return [report.heading, report.basis, ...conditionText(report.conditions),
-    (report.trial ? '试算说明　' : '现实推测（待验证）　') + report.prediction,
+    (report.trial ? '试算说明　' : '盘面走势参考　') + report.prediction,
     ...report.rows.flatMap(row => [
       '〔' + row.tone + '〕' + row.title + '　' + periodReason(row),
       ...(row.evidence || []),

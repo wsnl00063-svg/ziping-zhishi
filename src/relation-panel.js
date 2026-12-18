@@ -24,9 +24,7 @@ export function relationPanel(h, chart, layers) {
   let pinned = null;
   function show(button) {
     const targets = button?.dataset.targets.split(' ') || [];
-    const root = panel.closest('[data-result]');
-    if (!root) return;
-    for (const el of root.querySelectorAll('[data-position]')) {
+    for (const el of panel.querySelectorAll('[data-position]')) {
       if (targets.includes(el.dataset.position)) el.dataset.hit = button.dataset.tint;
       else delete el.dataset.hit;
     }
@@ -52,19 +50,19 @@ export function relationPanel(h, chart, layers) {
   const panel = h('details', { class: 'reference relations', 'data-section': 'relations' }, [
     h('summary', {}, '查看干支关系'),
     chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下不计出生时柱。'),
-    h('p', { class: 'note' }, '点一条关系，查看对应的字。再点一次取消。这里只列字面关系，不能据此单独判断吉凶。'),
-    h('details', { class: 'relation-help', 'data-section': 'glossary' }, [
-      h('summary', {}, '干支术语白话速查'),
-      h('dl', { class: 'reading-rows' }, glossary.map(([word, meaning]) =>
-        h('div', {}, [h('dt', {}, word), h('dd', {}, meaning)])))
-    ]),
+    h('p', { class: 'note' }, '点选或悬停任意一条关系，上方干支对照条会标出对应的字；再点一次取消。'),
     h('div', { class: 'relation-strip' }, positions.map(p => h('div', {}, [
       h('small', {}, p.label), ...markedPair(h, p.gan + p.zhi, p.index)
     ]))),
     ...sections.map(({ label, items }) => h('div', { class: 'relation' }, [
       h('strong', {}, label),
       h('div', { class: 'relation-links' }, items.length ? items.map(control) : '未见新增关系')
-    ]))
+    ])),
+    h('details', { class: 'relation-help', 'data-section': 'glossary' }, [
+      h('summary', {}, '干支术语白话速查'),
+      h('dl', { class: 'reading-rows' }, glossary.map(([word, meaning]) =>
+        h('div', {}, [h('dt', {}, word), h('dd', {}, meaning)])))
+    ])
   ]);
   panel.addEventListener('toggle', () => { if (!panel.open) pin(null); });
   panel.addEventListener('keydown', e => { if (e.key === 'Escape') pin(null); });

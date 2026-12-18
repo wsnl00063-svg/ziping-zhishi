@@ -208,7 +208,8 @@ test('按格取运，童限没有大运，支藏丁不等于透丁', () => {
   const positive = predict(plain, '童限 壬戌');
   assert.equal(positive.rows.length, 2);
   assert.equal(positive.tone, '偏吉');
-  assert.match(positive.prediction, /考评/);
+  assert.match(positive.prediction, /正官格局主线/);
+  assert.doesNotMatch(positive.prediction, /考评|回款|交付|限期任务/);
   assert.equal(predict(plain, '童限 丁未').tone, '偏凶');
   assert.equal(predict(plain, '童限 甲午').tone, '条件不足');
   assert.match(forecastText(positive), /论正官取运/);

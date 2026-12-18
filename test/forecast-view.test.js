@@ -76,7 +76,7 @@ test('十年对照对每年独立计算，一致保留未决条件且不改写�
   assert.equal(view.years.length, 10);
   assert.equal(view.years.filter(t => ['偏吉','偏凶','吉凶并见'].includes(t.report.tone)).length, 5);
   assert.match(text, /【同运逐年对照 · 假设取伤官】/);
-  assert.doesNotMatch(text, /现实推测（待验证）|undefined/);
+  assert.doesNotMatch(text, /盘面走势参考|现实推测|undefined/);
   for (const { report, baseline, item } of view.years) {
     const layers = analyzePeriods(chart.pillars, [chart.dayun[1].detail, item.detail]);
     assert.deepEqual(baseline, annualForecast(chart.pillars, chart.reading, layers, item.year));
