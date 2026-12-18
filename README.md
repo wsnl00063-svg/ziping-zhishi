@@ -18,11 +18,13 @@
 
 「现实推测」是本站把格局喜忌转成的现代观察假设，无法可靠预知个人遭遇。需要讨论时可用「复制排盘文本」，分享前请检查称呼和备注等隐私内容。
 
+同运逐年列表标「条件推演」时，点开年份即可查看各项前提、流年作用和依据。只有一条路径有方向时，另一条写明还需核对什么。条件结果不改写全年判断，也不用于推测现实事件。详见[流年条件推演](docs/zhenquan.md#流年条件推演)。
+
 格局取法不唯一时会逐一对照。对部分强弱、干合、月冲未定的年份，展开后可以查看两种假设下的依据。两种假设方向相反时保留分歧。「吉凶并见」要求同一组条件下有独立的吉、凶两项依据。
 
 遇到天干相合时，先看是哪两干、是否有其他干相争，再查合后还有谁能承担原有的作用。例如正偏财都透出，只合住一位，不能直接认定财已尽去。展开推演过程可比较合前、合后的取格、成败和救应。若有多种留法，逐一列出。复制排盘文本也保留这些依据。详见[合后重判逐年复核](docs/zhenquan.md#合后重判逐年复核)。
 
-运行 `node scripts/fortune-coverage.mjs` 可以复查四组构造盘的年度覆盖率。用 Node.js 24 和本地 Git 提交历史运行 `node scripts/fortune-audit.mjs --rejudge --examples`，可逐年与 `f00fc10` 对照。运行 `node scripts/fortune-audit.mjs --bindings --csv=../review.csv` 可导出最初 11,502 个干合待核盘年的明细，文件名须未被占用。样本、统计口径和未定原因见[规则说明](docs/zhenquan.md#年度覆盖率复查)。
+运行 `node scripts/fortune-coverage.mjs` 可以复查四组构造盘的年度覆盖率。用 Node.js 24 和本地 Git 提交历史运行 `node scripts/fortune-audit.mjs --conditions`，可逐年与 `759bbf8` 对照。运行 `node scripts/fortune-audit.mjs --bindings --csv=../review.csv` 可导出最初 11,502 个干合待核盘年的明细，文件名须未被占用。样本、统计口径和未定原因见[规则说明](docs/zhenquan.md#年度覆盖率复查)。
 
 ## 运行
 

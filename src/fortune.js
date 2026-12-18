@@ -1,6 +1,7 @@
 import { knownPillars } from './branches.js';
 import { GROUP, GOOD, BAD, rootProfile } from './luck-stems.js';
 import { periodVerdict } from './luck-period.js';
+import { conditionText } from './luck-conditions.js';
 import { reconcile } from './luck-state.js';
 import { MIXED, OPEN, STABLE, unresolved } from './luck-sequence.js';
 
@@ -191,14 +192,28 @@ export function annualForecast(input, r, layers, year) {
     ? '仅就这步大运看，' + observation(r, fortune.tone)
     : unresolved(tone) && natal.tone !== OPEN ? '仅就原局长期倾向看，' + observation(r, natal.tone)
     : observation(r, tone);
+  // 假设仅供阅读，不能参加 reconcile、现实推测或全年的方向统计。
+  const info = pending ? annual.conditions : null;
+  const tones = new Set(info?.paths.map(p => p.tone).filter(Boolean));
+  const directed = tones.has(GOOD) || tones.has(BAD) || tones.has(MIXED);
+  const opposite = tones.has(GOOD) && tones.has(BAD);
+  const displayTone = directed ? '条件推演' : tone;
+  const reading = opposite ? '两种前提得出的吉与凶不能合并。' :
+    directed ? '方向只在相应前提下成立。' : summary;
+  const conditions = info ? {
+    ...info,
+    scope: info.paths.length ? (info.kind === '相对轻重' ? '这里仅看流年天干在各前提下的作用，' : '以上分开看流年的作用，') +
+      (fortune?.pending ? '大运另有未决条件，' : '') + '全年方向仍待核。' :
+      '这些条件还不足以判断全年方向。'
+  } : null;
   return {
-    year, heading: year + '年 · ' + layers[1].ganZhi + ' · ' + tone,
-    tone, pending, basis: '原局' + natal.tone + (fortune ? '，大运' + fortune.tone : '') + '。' + summary, rows, prediction: outlook
+    year, heading: year + '年 · ' + layers[1].ganZhi + ' · ' + displayTone, displayTone, conditions,
+    tone, pending, basis: '原局' + natal.tone + (fortune ? '，大运' + fortune.tone : '') + '。' + reading, rows, prediction: outlook
   };
 }
 
 export function forecastText(report) {
-  return [report.heading, report.basis, '现实推测（待验证）　' + report.prediction,
+  return [report.heading, report.basis, ...conditionText(report.conditions), '现实推测（待验证）　' + report.prediction,
     ...report.rows.flatMap(row => [
       '〔' + row.tone + '〕' + row.title + '　' + row.reason,
       ...(row.evidence || []),

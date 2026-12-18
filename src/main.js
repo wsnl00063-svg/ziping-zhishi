@@ -919,6 +919,22 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
   renderSaved();
 }
 
+function conditionPanel(info) {
+  if (!info) return null;
+  return h('section', { class: 'forecast-conditions', 'data-conditions': info.kind, 'aria-label': '条件推演与待核依据' }, [
+    h('h3', {}, info.question),
+    h('p', {}, info.lead),
+    ...info.paths.map(path => h('div', { class: 'condition-path' }, [
+      h('strong', {}, path.label + ' → ' + (path.tone || '待核')),
+      h('span', {}, path.reason.replace(/。+$/, '') + '。')
+    ])),
+    h('small', {}, info.scope),
+    h('div', { class: 'forecast-source' }, info.chapters.map(chapter =>
+      h('a', { href: chapterUrl({ chapter }), target: '_blank', rel: 'noopener noreferrer' }, '《' + chapter + '》')
+    ))
+  ]);
+}
+
 function forecastPanel(chart, layers, dayun, year) {
   const report = annualForecast(chart.pillars, chart.reading, layers, year.year);
   if (!report) return h('p', { class: 'note', 'data-no-forecast': 'true' },
@@ -926,6 +942,7 @@ function forecastPanel(chart, layers, dayun, year) {
   return h('section', { class: 'forecast', 'aria-label': '原局与岁运推演' }, [
     h('h2', { 'data-forecast': 'true' }, report.heading),
     h('p', {}, report.basis),
+    conditionPanel(report.conditions),
     h('p', { class: 'forecast-observation' }, [
       h('strong', {}, '现实推测 · 待验证　'), report.prediction
     ]),
@@ -947,14 +964,14 @@ function forecastPanel(chart, layers, dayun, year) {
       h('summary', {}, dayun.detail ? '同运逐年对照' : '起运前逐年对照'),
       h('div', { class: 'year-options' }, dayun.years.map((item, index) => {
         const yearly = analyzePeriods(chart.pillars, [dayun.detail, item.detail]);
-        const { tone } = annualForecast(chart.pillars, chart.reading, yearly, item.year);
+        const { displayTone } = annualForecast(chart.pillars, chart.reading, yearly, item.year);
         return h('button', {
           class: 'quiet btn-sm', type: 'button', 'aria-pressed': item === year,
           onclick: () => {
             selection = { ...selection, year: index, month: 0, day: 0, hour: 0 };
             renderResult();
           }
-        }, item.year + ' ' + item.ganZhi + ' · ' + tone);
+        }, item.year + ' ' + item.ganZhi + ' · ' + displayTone);
       }))
     ]),
     h('small', {}, FORTUNE_NOTE)

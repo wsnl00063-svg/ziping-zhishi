@@ -2,7 +2,8 @@ import { CLASH, HE, PAIR, completeGroups, element, hideOf, tenGod } from './bran
 import { monthOptions, monthlyChange, keepsMonth, combinedDuty, jointUse } from './luck-month.js';
 import { bindingDuty, bindingEvidence, soleDuty } from './luck-bindings.js';
 import { balanceOf, balanceSignal, balanceEffects, supportByRoot } from './luck-balance.js';
-import { commonJudgment, compareStrengths } from './luck-alternatives.js';
+import { commonJudgment, compareStrengths, describeTrials } from './luck-alternatives.js';
+import { explainConditions } from './luck-conditions.js';
 import { luJieChoice } from './pattern-context.js';
 import { judgeRemaining } from './zhenquan.js';
 import { reviewBinding } from './luck-rejudge.js';
@@ -971,6 +972,7 @@ function byOptions(pillars, r, layer, profile, parent) {
   if (!options) return joint || unchosen();
   const { gods, chapter, relation } = options;
   const results = [];
+  let soleView;
   for (const god of gods) {
     const view = { ...r, pattern: god + '格', usefulGod: god, contextBranch: null };
     if (['比肩','劫财'].includes(god)) {
@@ -990,6 +992,7 @@ function byOptions(pillars, r, layer, profile, parent) {
       continue;
     }
     view.phaseGod = analyzePhaseGod(view, pillars.map(p => p.zhi));
+    if (gods.length === 1) soleView = view;
     const item = checkedPeriod(pillars, view, layer, profile, parent);
     results.push(item);
   }
@@ -1012,6 +1015,9 @@ function byOptions(pillars, r, layer, profile, parent) {
       row.held = results[0].held;
     }
     if (relation) row.reason = '先核' + relation + '，' + row.reason;
+    if (soleView) row.assumption = { name: names, view: soleView };
+    row.trials = results.length === 1 ? results[0].trials :
+      describeTrials('取用', results.map((result, i) => ({ label: '若取' + gods[i], result })));
     row.evidence = results.length === 1 ? results[0].evidence : results.flatMap((x, i) =>
       ['取' + gods[i] + '时，' + x.reason + '。', ...(x.evidence || [])]);
     return row;
@@ -1091,6 +1097,12 @@ export function periodVerdict(pillars, r, layer, profile, parent = null) {
       result.evidence = [...(result.evidence || []), info.detail];
     }
   }
+  if (layer.label === '流年' && result.pending) {
+    const conditions = explainConditions(result.assumption?.view || current, state, layer, profile, result);
+    if (conditions) result.conditions = conditions;
+  }
+  delete result.trials;
+  delete result.assumption;
   const effects = result.effects || (result.pending ? [] : recordEffects([{ source: 'stem', ...result }]));
   return { ...result, effects, reason: result.reason + '。' };
 }

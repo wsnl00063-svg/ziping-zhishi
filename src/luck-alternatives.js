@@ -34,5 +34,17 @@ export function compareStrengths(r, main, run) {
     label: '若日主' + verdict,
     result: run({ ...r, strength: { ...r.strength, verdict } })
   }));
-  return commonJudgment(paths, '身强弱尚未定，分按身强、身弱核对', '论十干得时不旺失时不弱') || main;
+  return commonJudgment(paths, '身强弱尚未定，分按身强、身弱核对', '论十干得时不旺失时不弱') ||
+    { ...main, trials: describeTrials('身强弱', paths) };
+}
+
+// 只保留展示所需的事实。假设里的受合位置、替代关系和作用不能流入下一层。
+export function describeTrials(kind, paths) {
+  return {
+    kind,
+    paths: paths.map(({ label, result }) => ({
+      label, tone: unresolved(result.tone) ? null : result.tone,
+      pending: result.pending, reason: result.reason, chapters: result.chapters
+    }))
+  };
 }

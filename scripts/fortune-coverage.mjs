@@ -14,6 +14,7 @@ function summarize(sample, expected) {
   let withDirection = 0;
   const counts = { 偏吉: 0, 偏凶: 0, 吉凶并见: 0, 平稳: 0, 条件不足: 0, 规则未覆盖: 0 };
   const pending = {};
+  const conditions = {};
   for (const input of sample) {
     const { pillars, dayun, reading } = buildChart(input);
     const previous = counts.偏吉 + counts.偏凶;
@@ -25,6 +26,22 @@ function summarize(sample, expected) {
         assert(Object.hasOwn(counts, report.tone));
         assert.doesNotMatch(forecastText(report), /undefined|NaN|\[object/);
         const row = report.rows.at(-1);
+        const info = report.conditions;
+        if (info) {
+          assert(report.pending && info.question && info.lead && info.scope && info.chapters.length);
+          const text = forecastText(report);
+          for (const chapter of info.chapters) assert.match(chapterUrl({ chapter }), /\/\d{3}\/$/);
+          for (const p of info.paths) {
+            assert(p.label && p.reason && p.chapters.length && text.includes(p.label));
+            assert(!p.tone || !unresolved(p.tone));
+            assert(!p.effects && !p.replaces && !p.held);
+          }
+          const directions = info.paths.filter(p => ['偏吉','偏凶','吉凶并见'].includes(p.tone));
+          const group = conditions[report.pending] ??= { 全部有方向: 0, 部分有方向: 0, 仅说明: 0, 吉凶相反: 0 };
+          group[!directions.length ? '仅说明' : directions.length === info.paths.length ? '全部有方向' : '部分有方向']++;
+          if (directions.some(p => p.tone === '偏吉') && directions.some(p => p.tone === '偏凶')) group.吉凶相反++;
+          assert.equal(report.displayTone, directions.length ? '条件推演' : report.tone);
+        }
         assert.equal(Boolean(row.pending), unresolved(row.tone));
         assert.equal(Boolean(report.pending), unresolved(report.tone));
         if (!report.pending) assert.equal(report.tone === '平稳', row.tone === '平稳');
@@ -79,7 +96,7 @@ function summarize(sample, expected) {
   }
   assert.equal(years, expected);
   const percent = count => (100 * count / years).toFixed(2) + '%';
-  return { charts, withDirection, years, counts, pending,
+  return { charts, withDirection, years, counts, pending, conditions,
     单向: percent(counts.偏吉 + counts.偏凶), 含并见: percent(counts.偏吉 + counts.偏凶 + counts.吉凶并见),
     平稳: percent(counts.平稳), 仍未定: percent(counts.条件不足 + counts.规则未覆盖) };
 }

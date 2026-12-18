@@ -817,6 +817,19 @@ footer { margin-top: 18px; }
 .forecast p { margin: 4px 0; }
 .forecast summary { font-size: 14px; padding: 4px 0; }
 .forecast-observation strong { color: var(--cinnabar); }
+.forecast-conditions {
+  margin: 12px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.forecast-conditions h3 { font: 600 17px/1.6 "Songti SC", "Noto Serif CJK SC", serif; margin: 0; }
+.forecast-conditions p { font-size: 14px; }
+.condition-path { margin: 8px 0; }
+.condition-path strong { color: var(--cinnabar); margin-right: 0.6em; }
+.condition-path span { font-size: 14px; }
+@media (max-width: 580px) {
+  .condition-path strong { display: block; }
+}
 .forecast small, .forecast-source { display: block; margin-top: 5px; font-size: 13px; color: var(--muted); }
 .forecast-source a { display: inline-block; color: var(--cinnabar); text-underline-offset: 3px; }
 .forecast [data-section="year-compare"] .year-options {
