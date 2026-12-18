@@ -184,6 +184,18 @@ export function assessStrength(input) {
     verdict = '偏强';
     reason = (inSeason ? '当月本气与日主同类' : '虽非同类当令') + '，有' +
       deep.map(p => p.position + p.branch).join('、') + '作根，' + (support ? '又有印星相生。' : '天干也有同类相助。');
+  } else if (deep.length >= 2 && !heavyDrain && !stems.some(officer) &&
+      pressureBranches.length <= 1 && places.length === steady.length) {
+    verdict = '偏强';
+    reason = deep.map(p => p.position + p.branch).join('、') + '皆有重根，未见官杀透出，不能只因失令判弱。';
+  } else if (deep.length && steady.length >= 2 && (allies || support) && !heavyDrain &&
+      !stems.some(officer) && pressureCount <= 1 && pressureBranches.length <= 2) {
+    verdict = '偏强';
+    reason = '有' + deep[0].position + deep[0].branch + '作重根，另有未受冲的根和印比相助，未见官杀透出。';
+  } else if (!deep.length && steady.length <= 1 && places.length === steady.length &&
+      !support && !inSeason && !seal(monthGod) && pressureCount >= 2 && pressureBranches.length >= 2) {
+    verdict = '偏弱';
+    reason = (steady.length ? '只留一处浅根' : '四支无根') + '，没有得根的印星生身，干支又有多处克泄。';
   } else {
     reason = steady.length ? steady.map(p => p.position + p.branch + '有根').join('、') + '。' +
       (support ? '有印星相生，但根气和消耗的轻重还难比较。' : '还要看这些根能否抵得住克泄。')

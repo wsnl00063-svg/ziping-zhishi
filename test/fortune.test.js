@@ -5,6 +5,8 @@ import { analyzePeriods } from '../src/relations.js';
 import { chapterUrl } from '../src/classics.js';
 import { annualForecast, forecastText } from '../src/fortune.js';
 import { buildChart } from '../src/chart.js';
+import { compareRoots, rootProfile } from '../src/luck-stems.js';
+import { stemTransition } from '../src/luck-state.js';
 
 const columns = text => text.split(' ').map(ganZhi =>
   ganZhi === '童限' ? null : { ganZhi, gan: ganZhi[0], zhi: ganZhi[1] });
@@ -424,16 +426,185 @@ test('变格而不忌须有甲印，丁日辰月壬官会申子另查成格', ()
   assert.doesNotMatch(yearly('壬午 甲辰 丁丑 辛亥', '庚申').reason, /申子辰/);
 });
 
-test('大运补入财印分支，童限不借运，平稳、条件不足、原著未明分别导出', () => {
+test('大运补入财印分支，童限不借运，平稳、条件不足、规则未覆盖分别导出', () => {
   const added = yearly(plain, '壬戌 乙未');
   assert.equal(added.tone, '偏吉');
   assert.match(added.reason, /补入后.*正官用财印/);
   assert.equal(yearly(plain, '乙未').tone, '条件不足');
   for (const [report, tone] of [[predict(plain, '壬戌 丁未'), '平稳'],
     [predict(plain, '童限 甲午'), '条件不足'],
-    [predict('甲午 辛酉 甲子 乙亥', '童限 甲午'), '原著未明']]) {
+    [predict('甲午 辛酉 甲子 乙亥', '童限 甲午'), '规则未覆盖']]) {
     assert.equal(report.tone, tone);
     assert.ok(forecastText(report).startsWith('2027年 · ' + report.rows.at(-1).title.slice(-2) + ' · ' + tone));
     assert.doesNotMatch(forecastText(report), /暂不定向|undefined|NaN/);
+  }
+});
+
+test('公历复现 · 运中会局待核仍保留财坏印，不只看流年印星', () => {
+  const c = buildChart({ year: 1970, month: 7, day: 22, hour: 23, minute: 20,
+    gender: 'male', calendar: 'solar', longitude: 117.18, sect: 2, yunSect: 1 });
+  assert.equal(c.pillars.map(p => p.ganZhi).join(' '), '庚戌 癸未 癸卯 甲子');
+  const step = c.dayun.find(d => d.years.some(y => y.year === 2010));
+  const year = step.years.find(y => y.year === 2010);
+  const f = annualForecast(c.pillars, c.reading, analyzePeriods(c.pillars, [step.detail, year.detail]), 2010);
+  assert.equal(f.rows[1].pending, '会局');
+  assert.deepEqual(f.rows[1].effects.map(e => [e.source, e.tone, e.targets]), [['stem', '偏凶', ['丁']]]);
+  assert.equal(f.rows[2].tone, '偏吉');
+  assert.equal(f.tone, '条件不足');
+  assert.equal(f.pending, '运中待核');
+  assert.match(forecastText(f), /大运仍待核对.*财破护身之印/);
+  assert.doesNotMatch(f.prediction, /更可能/);
+});
+
+test('公历复现 · 丙生子月亥年，透丙帮身，午来冲月不能照搬', () => {
+  for (const year of [1996, 2016, 2026]) {
+    const { c, report: f } = calendarReport(1995, 12, 11, 2, 'male', year);
+    assert.equal(c.pillars.map(p => p.ganZhi).join(' '), '乙亥 戊子 丙子 己丑');
+    assert.match(f.rows[2].reason, /丙日子月亥年.*帮身/);
+    assert.ok(f.rows[2].chapters.includes('论行运'));
+    if (year === 2026) {
+      assert.equal(f.pending, '冲合');
+      assert.match(f.rows[2].reason, /午冲子/);
+    } else assert.equal(f.tone, '偏吉');
+  }
+});
+
+test('合去唯一护官的印后，切换大运才可重新取印制伤', () => {
+  const p = '丙辰 庚寅 乙巳 癸未';
+  const lost = predict(p, '戊子 丙子');
+  assert.deepEqual(lost.rows[1].held, [3]);
+  assert.match(lost.rows[1].reason, /合住时干癸偏印/);
+  assert.match(lost.rows[2].evidence.join(''), /余下明干/);
+  assert.match(lost.rows[2].reason, /现有明干中未见印护/);
+  assert.doesNotMatch(lost.rows[2].reason, /已有印护|护官之印|原局未见/);
+  assert.equal(lost.tone, '偏凶');
+  assert.equal(predict(p, '癸子 丙子').tone, '偏吉');
+  assert.equal(predict(p, '戊子 丙子').tone, '偏凶');
+});
+
+test('原食已合不重复取枭夺食，伤官受合后也不再算作与新官相碍', () => {
+  const tied = yearly('壬申 丁未 乙酉 癸未', '辛丑 癸亥');
+  assert.equal(tied.pending, '干合');
+  assert.match(tied.reason, /原透食神已与他干有合/);
+  const p = '甲子 壬申 癸未 庚申';
+  assert.equal(yearly(p, '戊子').tone, '偏凶');
+  assert.match(yearly(p, '己巳 戊子').reason, /官印相生/);
+});
+
+test('五合只有一对才移出所合的干，原局重见、岁运争合均无确定的合后状态', () => {
+  for (const [birth, steps, contested] of [
+    ['甲子 丁酉 甲辰 辛未', '童限 壬寅', false],
+    ['甲子 丁酉 甲辰 丁未', '童限 壬寅', true],
+    ['甲子 丁酉 甲辰 辛未', '丁卯 壬寅', true]
+  ]) {
+    const p = columns(birth);
+    const r = judgeChart(p);
+    const [prior, current] = analyzePeriods(p, columns(steps));
+    const snapshot = structuredClone(r.evidence.stems);
+    const state = stemTransition(r, current, steps.startsWith('童限') ? null : prior);
+    assert.equal(state.contested, contested);
+    if (contested) assert.equal(state.after, null);
+    else {
+      assert.ok(state.before.has('伤'));
+      assert.ok(!state.after.has('伤印'));
+    }
+    assert.deepEqual(r.evidence.stems, snapshot);
+  }
+});
+
+test('子月卯刑、先刑后解、另有戌合，月官受制与有护分开', () => {
+  const p = '辛亥 壬子 丙寅 庚寅';
+  assert.equal(yearly(p, '辛卯').tone, '偏凶');
+  const relief = predict(p, '辛卯 癸酉');
+  assert.equal(relief.tone, '偏吉');
+  assert.match(relief.rows[2].reason, /卯酉冲解子卯刑/);
+  assert.match(yearly(p, '辛卯 癸丑').reason, /子丑六合解子卯刑/);
+  assert.equal(yearly('辛亥 壬子 丙戌 庚寅', '辛卯').tone, '平稳');
+  assert.doesNotMatch(yearly('辛亥 壬子 丙子 庚寅', '辛卯').reason, /未见解刑/);
+});
+
+test('二对一逢六合，只有合去重复一支才按一合一刑类推', () => {
+  assert.match(yearly('壬卯 壬子 甲卯 壬寅', '甲戌').reason, /戌与两卯之一合，余卯刑子/);
+  assert.doesNotMatch(yearly('壬卯 壬子 甲卯 壬酉', '甲戌').reason, /余卯刑子/);
+  const p = '壬午 壬子 甲戌 壬申';
+  const changed = predict(p, '丙午 乙未');
+  assert.equal(changed.tone, '偏凶');
+  assert.match(changed.rows[2].reason, /未合住两午之一.*类推/);
+  assert.doesNotMatch(yearly(p, '丙午 乙亥').reason, /一合一刑/);
+  assert.equal(yearly('壬子 壬子 甲戌 壬申', '丙午 乙丑').pending, '冲合');
+});
+
+test('岁运相合去留不清，不能凭另一干得根判吉，也不反推失印必凶', () => {
+  const report = predict('庚辰 己卯 乙丑 甲申', '壬午 丁巳');
+  assert.equal(report.rows[1].tone, '偏吉');
+  assert.equal(report.pending, '岁运合');
+  assert.match(report.rows[2].reason, /岁运两干有合.*正官.*添长生根/);
+  assert.equal(report.tone, '条件不足');
+});
+
+test('同类正偏两干分别取长生，交换年时不改根气，受冲不比较轻重', () => {
+  const a = rootProfile(columns('庚巳 辛亥 丙子 甲午'));
+  assert.ok(a.byStem.庚.disturbed);
+  assert.equal(compareRoots(a.byStem.庚, a.byStem.甲), '待核');
+  const b = rootProfile(columns('庚巳 甲子 丙子 辛未'));
+  const c = rootProfile(columns('辛巳 甲子 丙子 庚未'));
+  assert.equal(b.byStem.庚.deep, true);
+  assert.equal(b.byStem.辛.deep, false);
+  assert.equal(b.财.deep, false);
+  assert.deepEqual(b.财, c.财);
+  assert.equal(compareRoots(b.byStem.庚, b.byStem.辛), '左重');
+  assert.equal(compareRoots(b.byStem.辛, b.byStem.庚), '右重');
+});
+
+test('乙辰申子会印，壬癸新透才补成，先透过或辰戌冲不重报', () => {
+  const p = '庚申 甲辰 乙未 丙子';
+  for (const step of ['壬申','癸丑']) {
+    const row = yearly(p, step);
+    assert.equal(row.tone, '偏吉');
+    assert.ok(row.chapters.includes('论行运成格变格'));
+    assert.match(row.reason, /申子辰印局已全/);
+  }
+  for (const step of ['壬戌', '壬子 癸亥']) assert.doesNotMatch(yearly(p, step).reason, /补成原来/);
+  assert.doesNotMatch(yearly('庚寅 甲辰 乙未 丙子', '壬申').reason, /印局已全/);
+});
+
+test('兼透须分官印相生与官伤相克，另有印不套无救条文', () => {
+  const right = yearly('甲寅 乙辰 丙子 甲寅', '癸酉');
+  assert.match(right.reason, /兼用，官印相生/);
+  assert.equal(right.tone, '偏吉');
+  const p = '壬寅 己未 壬子 壬卯';
+  assert.match(yearly(p, '乙巳').reason, /兼用，官伤相克/);
+  assert.match(yearly(p, '癸亥').reason, /亥卯未伤官局相背/);
+  assert.doesNotMatch(yearly('庚申 己未 壬午 辛卯', '丁亥').reason, /未见制伤之印/);
+  assert.match(yearly('己酉 己丑 甲午 壬申', '辛巳').reason, /己财生官/);
+});
+
+test('三会单列盘面事实，不以方位改格，也不遮住独立的合官作用', () => {
+  const row = yearly('甲戌 辛酉 甲子 戊子', '丙申');
+  assert.equal(row.tone, '偏凶');
+  assert.match(row.reason, /正官相合/);
+  assert.match(row.evidence.join(''), /申酉戌.*只列作地支关系/);
+  assert.equal(yearly(plain, '丁丑').pending, '会局');
+});
+
+test('候选分歧分别列明推理，复制文本与页面采用同一证据', () => {
+  const f = predict('壬申 丁未 辛丑 己亥', '童限 甲申');
+  const row = f.rows.at(-1);
+  assert.equal(f.pending, '分支未合');
+  assert.equal(row.evidence.length, 2);
+  for (const line of row.evidence) assert.ok(forecastText(f).includes(line));
+});
+
+test('运支待核时，计入与暂不计入运干若会改向，保留两种依据', () => {
+  const p = '丙辰 丙申 丁亥 辛亥';
+  const f = predict(p, '壬寅 戊午');
+  assert.equal(f.pending, '运中待核');
+  assert.equal(f.tone, '条件不足');
+  assert.match(forecastText(f), /化劫生财/);
+  assert.match(forecastText(f), /伤官克财所生的官/);
+  assert.equal(yearly(p, '戊午').tone, '偏吉');
+  for (const [birth, steps] of [['壬寅 壬寅 丁亥 辛亥', '戊申 己亥'],
+    ['丙寅 乙未 丙辰 乙未', '己丑 癸亥'], ['丙戌 戊戌 丁巳 戊申', '甲辰 庚寅']]) {
+    assert.equal(predict(birth, steps).pending, '运中待核');
   }
 });

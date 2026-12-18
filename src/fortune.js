@@ -1,15 +1,22 @@
 import { knownPillars } from './branches.js';
 import { GROUP, GOOD, BAD, rootProfile } from './luck-stems.js';
-import { periodVerdict, combine } from './luck-period.js';
+import { periodVerdict } from './luck-period.js';
+import { reconcile } from './luck-state.js';
 import { MIXED, OPEN, STABLE, unresolved } from './luck-sequence.js';
 
-export const FORTUNE_NOTE = '吉凶按《子平真诠》的格局喜忌推演。流年从立春算起，按取运法类推。平稳只指本层有制护，原著未明指已核正文未能定向。现实推测是本站的对照假设，不能可靠预知具体事件。';
+export const FORTUNE_NOTE = '吉凶按《子平真诠》的格局喜忌推演。流年从立春算起，按取运法类推。平稳只指本层有制护，规则未覆盖表示本站尚无足够依据。现实推测是本站的对照假设，不能可靠预知具体事件。';
 
 function natalVerdict(r) {
   const seq = r.sequence;
   const evidence = [];
   const references = new Set(['论用神成败救应']);
   const describe = (tone, reason) => ({ tone, reason, evidence, chapters: [...references] });
+  if (r.usefulGod) {
+    const helpers = r.phaseGod.candidates.filter(c => !c.boundBy.length)
+      .map(c => c.label + c.gan + '（' + c.role + '）');
+    evidence.push('取用为' + r.usefulGod + (helpers.length ? '，相神候选有' + helpers.join('、') : '') + '。');
+    if (helpers.length) references.add('论相神紧要');
+  }
   if (seq) {
     evidence.push(seq.source + ' · ' + seq.positions + (seq.direction ? '，先后这一项' + seq.direction : ''));
     references.add('论生克先后分吉凶');
@@ -136,14 +143,15 @@ function observation(r, tone) {
 const PENDING = {
   无分支: '月令还不能确定取用，这一年也没补足条件。',
   分支未合: '按不同取法核对，尚不能得到一致的年度判断。',
-  干合: '今年的天干与原局有合，尚难判明牵住了哪一方。',
+  干合: '有天干相合，合后能否继续制护还需核对。',
   岁运合: '大运与流年两干相合，去留尚难确定。',
   轻重: '正文须先分轻重或辨制护，盘中条件还不能确定。',
   会局: '今年补齐了涉及月令的组合，原来的取用可能变化。',
   运变: '大运已改变月令的配合，须先辨原取用是否仍成立。',
-  冲合: '月支受冲，另有会合或重复，影响尚难分清。',
+  运中待核: '大运仍有未解的相反作用，不能只按流年一项定向。',
+  冲合: '干支作用有冲突，或另有会合、重复，影响尚难分清。',
   库冲: '四库相冲，单凭冲动不足以判定这一年的方向。',
-  无条款: '已核正文未能明确这一组合的喜忌，保留判断。'
+  无条款: '当前规则未能判明这组条件的喜忌，仍需核对原文。'
 };
 
 export function annualForecast(input, r, layers, year) {
@@ -153,15 +161,17 @@ export function annualForecast(input, r, layers, year) {
   const profile = rootProfile(pillars);
   const fortune = periodVerdict(pillars, r, layers[0], profile);
   // 运支可以给原来的根气增减条件。保留原局强弱，不把运干当作出生时已透。
-  const parent = fortune ? layers[0] : null;
-  const yearProfile = parent ? rootProfile(pillars, parent.ganZhi[1]) : profile;
+  const parent = fortune ? { ...layers[0], held: fortune.held, judgment: fortune } : null;
+  const yearProfile = parent ? rootProfile(pillars, parent.ganZhi[1],
+    !fortune.pending && !fortune.held?.length ? parent.ganZhi[0] : null, fortune.held) : profile;
   const annual = periodVerdict(pillars, r, layers[1], yearProfile, parent);
-  const remaining = !fortune || unresolved(fortune.tone) ? [] :
-    (fortune.effects || [{ tone: fortune.tone }]).filter(e => !annual.replaces?.includes(e.source));
+  const { tone, pending, blocked } = reconcile(fortune, annual);
+  if (blocked) {
+    annual.evidence = [...(annual.evidence || []), ...new Set(blocked.map(e => '大运仍待核对的作用为“' + e.reason + '”。'))];
+    annual.chapters = [...new Set([...annual.chapters, ...blocked.flatMap(e => e.chapters)])];
+  }
   const revised = annual.replaces?.length && !annual.pending;
-  const tone = annual.pending || annual.tone === STABLE ? annual.tone :
-    combine([...remaining.map(e => e.tone), annual.tone]);
-  const summary = annual.pending ? PENDING[annual.pending]
+  const summary = pending ? PENDING[pending]
     : revised ? '流年改变了' + annual.replaces.map(k => k === 'month' ? '月令冲合' : '运干的制护').join('和') +
       '，按变化后仍有效的条件判断。' + (tone === MIXED ? '另有未解的相反作用。' : '')
     : tone === STABLE ? '本年有制护，未见明确的新增顺逆。'
@@ -172,15 +182,16 @@ export function annualForecast(input, r, layers, year) {
   const rows = [
     { title: '原局 · ' + r.pattern, ...natal },
     ...(fortune ? [{ title: '大运 · ' + layers[0].ganZhi, ...fortune }] : []),
-    { title: '流年 · ' + layers[1].ganZhi, ...annual }
+    { title: '流年 · ' + layers[1].ganZhi + (blocked ? '（仅看流年）' : ''), ...annual }
   ];
-  const outlook = unresolved(tone) && fortune && !unresolved(fortune.tone) && fortune.tone !== STABLE
+  const outlook = pending === '运中待核' ? '大运与流年的证据尚未理清，暂不推测年度事件。'
+    : unresolved(tone) && fortune && !unresolved(fortune.tone) && fortune.tone !== STABLE
     ? '仅就这步大运看，' + observation(r, fortune.tone)
     : unresolved(tone) && natal.tone !== OPEN ? '仅就原局长期倾向看，' + observation(r, natal.tone)
     : observation(r, tone);
   return {
     year, heading: year + '年 · ' + layers[1].ganZhi + ' · ' + tone,
-    tone, basis: '原局' + natal.tone + (fortune ? '，大运' + fortune.tone : '') + '。' + summary, rows, prediction: outlook
+    tone, pending, basis: '原局' + natal.tone + (fortune ? '，大运' + fortune.tone : '') + '。' + summary, rows, prediction: outlook
   };
 }
 

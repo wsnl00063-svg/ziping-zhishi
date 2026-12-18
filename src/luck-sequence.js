@@ -3,7 +3,7 @@ import { GROUP, GOOD, BAD } from './luck-stems.js';
 
 export const STABLE = '平稳';
 export const OPEN = '条件不足';
-export const SILENT = '原著未明';
+export const SILENT = '规则未覆盖';
 export const MIXED = '吉凶并见';
 export const unresolved = tone => tone === OPEN || tone === SILENT;
 
