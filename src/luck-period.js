@@ -706,7 +706,7 @@ function remainingView(pillars, r, parent, state) {
       parent.judgment.pending && !parent.judgment.paired) return r;
   // 原命重新取格时只撤明干，不能将运支当作原局的会支。
   // 岁运支对轻重、冲合、成格变格的作用仍在各自层次另查。
-  return judgeRemaining(pillars, state.before.stems);
+  return judgeRemaining(pillars, state.before.stems, [], r.assumption);
 }
 
 function branchProofs(pillars, r, zhi, parent, state, profile, replaceStem) {
@@ -844,7 +844,7 @@ function judgePeriod(pillars, r, layer, profile, parent, scenario = '') {
       // 只保留合前合后对同一对象、同一方向都成立的独立支证。
       const left = state.after.stems;
       // 与未相合的支根规则保持一致，运支计入根气范围，不改写原来的月令与身强弱。
-      const view = judgeRemaining(pillars, left);
+      const view = judgeRemaining(pillars, left, [], r.assumption);
       const removed = [0,1,3].filter(i => !left.some(s => s.index === i));
       const remaining = rootProfile(pillars, parent?.ganZhi[1], left.find(s => s.index === 4)?.gan, removed);
       effects = proofs(view, remaining);
@@ -941,7 +941,7 @@ function checkedPeriod(pillars, r, layer, profile, parent) {
   const paths = [];
   for (const target of contacts) {
     // 这条路只取独立于干合的支证。即使子格同名，也须重查月令取用和相神。
-    const view = judgeRemaining(pillars, r.evidence.stems.filter(s => s.index !== target.index));
+    const view = judgeRemaining(pillars, r.evidence.stems.filter(s => s.index !== target.index), [], r.assumption);
     if (view.pattern !== r.pattern || view.usefulGod !== r.usefulGod || view.subPattern?.id !== r.subPattern.id ||
         view.phaseGod.warnings.length || view.reversals.length) return main;
     const residual = rootProfile(pillars, parent?.ganZhi[1], state.priorFree ? state.prior.gan : null, [target.index]);
@@ -1104,5 +1104,8 @@ export function periodVerdict(pillars, r, layer, profile, parent = null) {
   delete result.trials;
   delete result.assumption;
   const effects = result.effects || (result.pending ? [] : recordEffects([{ source: 'stem', ...result }]));
-  return { ...result, effects, reason: result.reason + '。' };
+  const basisPattern = current.subPattern && {
+    label: current.subPattern.label, chapter: current.subPattern.chapter
+  };
+  return { ...result, basisPattern, effects, reason: result.reason + '。' };
 }

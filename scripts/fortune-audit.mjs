@@ -13,10 +13,12 @@ const historical = process.argv.includes('--historical');
 const bindings = process.argv.includes('--bindings');
 const rejudge = process.argv.includes('--rejudge');
 const conditions = process.argv.includes('--conditions');
+const trials = process.argv.includes('--trials');
 const detail = process.argv.find(s => s.startsWith('--csv='))?.slice(6);
-assert([bindings, historical, rejudge, conditions].filter(Boolean).length <= 1, '请每次选择一个对照版本');
+assert([bindings, historical, rejudge, conditions, trials].filter(Boolean).length <= 1, '请每次选择一个对照版本');
 assert(!detail || bindings, '明细固定追踪最初的干合待核样本，请用 --bindings --csv=文件名');
-const base = conditions ? '759bbf8b035e7bc48102c7e35774d0571999a246' :
+const base = trials ? 'a8c72a1bcf66e442a795a66dee078f9cf09545c7' :
+  conditions ? '759bbf8b035e7bc48102c7e35774d0571999a246' :
   rejudge ? 'f00fc106a223207ecf35e0c4844d2990e025a08b' :
   bindings ? '7c7593cbd18396a1437bf8c36cc7abd231a8698b' :
   historical ? 'd299a4553f9d4eec989c3a556cfce2e0246d800d' : '7ca49247943374ff914abcd52cb5638167fe6a37';
@@ -117,6 +119,11 @@ for (const [index, inputs] of samples.entries()) {
           [step.detail, year.detail]), year.year);
         const a = prior.tone;
         const b = result.tone;
+        if (trials) {
+          // 新增的取运篇名和子格只作展示，默认条件路径与全年合断须逐项保持一致。
+          const comparable = f => ({ ...f, rows: f.rows.map(({ basisPattern, ...row }) => row) });
+          assert.deepEqual(comparable(result), comparable(prior), fingerprint + '/' + year.year);
+        }
         if (conditions) {
           // 条件结论不得写回整年，也不得改变大运中可供流年承接的作用。
           const facts = f => [f.tone, f.pending, f.prediction, f.rows.map(x =>

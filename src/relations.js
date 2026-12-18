@@ -147,3 +147,62 @@ export function analyzePeriods(pillars, selected) {
     return layer;
   });
 }
+
+// 字位由柱序和干支确定。缺时、童限留空位，不能把后面的流年挪到大运上。
+export function relationMap(input, layers) {
+  const positions = knownPillars(input).map(({ gan, zhi }, index) =>
+    ({ gan, zhi, index, label: NATAL[index] }));
+  const natal = { label: '原局', items: [] };
+  const sections = [natal];
+  const stem = p => p.label.replace('柱', '干') + p.gan;
+  const branch = p => p.label.replace('柱', '支') + p.zhi;
+  const g = p => p.index + '-gan';
+  const z = p => p.index + '-zhi';
+  function pairs(items, a, previous) {
+    for (const b of previous) {
+      if (HE[a.gan] === b.gan) {
+        items.push({ kind: '五合', text: stem(a) + '与' + stem(b), targets: [g(a), g(b)] });
+      }
+      const kind = CLASH[a.zhi] === b.zhi ? '相冲' : PAIR[a.zhi] === b.zhi ? '六合' :
+        ['子卯', '卯子'].includes(a.zhi + b.zhi) ? '相刑' : '';
+      if (kind) items.push({ kind, text: branch(a) + '与' + branch(b), targets: [z(a), z(b)] });
+      if (a.zhi === b.zhi) {
+        const same = a.gan === b.gan;
+        items.push({ kind: same ? '重见' : '同支',
+          text: same ? a.label + '与' + b.label + '同为' + a.gan + a.zhi : branch(a) + '与' + branch(b) + '异干',
+          targets: same ? [g(a), z(a), g(b), z(b)] : [z(a), z(b)] });
+      }
+    }
+  }
+  function reveals(items, a, sources) {
+    if (a.index === 2) return;
+    for (const b of sources) {
+      if (hideOf(b.zhi).includes(a.gan)) {
+        items.push({ kind: '透干', text: branch(b) + '中所藏的' + a.gan + '见于' +
+          a.label.replace('柱', '干'), targets: [z(b), g(a)] });
+      }
+    }
+  }
+  function addGroups(items, groups) {
+    for (const group of groups) {
+      const members = positions.filter(p => group.branches.includes(p.zhi));
+      items.push({ kind: group.kind, text: group.name + ' · ' + members.map(branch).join('、'),
+        targets: members.map(z) });
+    }
+  }
+  addGroups(natal.items, completeGroups(positions.map(p => p.zhi)));
+  positions.forEach((a, i) => pairs(natal.items, a, positions.slice(0, i)));
+  for (const a of positions) reveals(natal.items, a, positions);
+  layers.forEach(({ label, ganZhi, groups }, i) => {
+    if (ganZhi === '童限') return;
+    const a = { index: i + 4, label, gan: ganZhi[0], zhi: ganZhi[1] };
+    const items = [];
+    pairs(items, a, positions);
+    reveals(items, a, positions);
+    positions.push(a);
+    // 只取该层首次补齐的组合，后面的流月、流日、流时不倒填。
+    addGroups(items, groups);
+    sections.push({ label: label + ' · ' + ganZhi, items });
+  });
+  return { positions, sections };
+}

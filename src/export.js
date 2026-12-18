@@ -1,6 +1,8 @@
 import { chapterUrl, compareClassic } from './classics.js';
 import { readingRows } from './structure.js';
-import { annualForecast, forecastText } from './fortune.js';
+import { forecastText } from './fortune.js';
+import { forecastView, trialSummary } from './forecast-view.js';
+import { relationMap } from './relations.js';
 import { evaluateLuckMatch } from './subpattern.js';
 import { evaluateSpecialLuck } from './zhenquan-advanced.js';
 
@@ -36,7 +38,7 @@ function formatDayunOverview(dayunList) {
   }).join(' / ');
 }
 
-export function formatChartText({ chart, altChart = null, dayun, year = null, month = null, day = null, hour = null, summary = null, layers, note = '' }) {
+export function formatChartText({ chart, altChart = null, dayun, year = null, month = null, day = null, hour = null, summary = null, layers, note = '', view = null }) {
   const fourPillars = chart.pillars
     .map((pillar, i) => (i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi))
     .join('  ');
@@ -116,16 +118,23 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
     }
   }
   if (chart.reading) {
-    const r = chart.reading;
-    if (!chart.isClassic && year) {
-      const report = annualForecast(chart.pillars, r, layers, year.year);
-      if (report) lines.push('', '【原局与岁运推演】', forecastText(report));
+    const active = chart.isClassic || chart.unknownHour || !year ? null :
+      view || forecastView(chart, dayun, year, layers);
+    const r = active?.reading || chart.reading;
+    if (active) {
+      lines.push('', '【原局与岁运推演】');
+      if (active.trial) lines.push('本次为假设试算，未修改默认排盘。', trialSummary(active.report));
+      lines.push(forecastText(active.report));
+      if (active.trial) {
+        lines.push('【' + (dayun.detail ? '同运' : '起运前') + '逐年对照 · ' + active.report.trial + '】',
+          ...active.years.map(({ item, report }) => item.year + '年 ' + item.ganZhi + '　' + trialSummary(report)));
+      }
     }
     const chapters = (r.chapters || []).map((c) => `《${c}》`).join('、');
     lines.push(
       '',
-      '【《子平真诠》取格核对】',
-      ...readingRows(r, layers).map(({ title, body }) => title + '　' + body),
+      active?.trial ? '【取格核对 · ' + active.report.trial + '】' : '【《子平真诠》取格核对】',
+      ...readingRows(r, active ? [] : layers).map(({ title, body }) => title + '　' + body),
       '强弱依据　' + r.strength.evidence,
       `格局：${r.pattern}${r.subPattern ? `｜分支：${r.subPattern.label}` : ''}｜取用：${r.usage}｜初核：${r.status}${r.usefulText ? `｜用神：${r.usefulText}` : ''}`,
       `月令藏干：${r.monthText}`,
@@ -154,7 +163,7 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
       lines.push(`杂格线索（《${r.specialPattern.chapter}》）：${r.specialPattern.label}｜${r.specialPattern.reason}`);
     }
     if (deep.length) lines.push(`原局细核：${deep.join('；')}`);
-    if (r.subPattern) {
+    if (chart.isClassic && r.subPattern) {
       const luckChecks = [
         ...evaluateLuckMatch(r, dayun?.detail, '大运'),
         ...evaluateLuckMatch(r, year?.detail, '流年'),
@@ -164,7 +173,7 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
         lines.push(`依格取运（《${r.subPattern.chapter}》 · ${r.subPattern.label}）：${luckChecks.join('；')}`);
       }
     }
-    if (r.specialPattern) {
+    if (chart.isClassic && r.specialPattern) {
       const specialChecks = [
         ...evaluateSpecialLuck(r.specialPattern, dayun?.detail, '大运'),
         ...evaluateSpecialLuck(r.specialPattern, year?.detail, '流年'),
@@ -184,12 +193,11 @@ export function formatChartText({ chart, altChart = null, dayun, year = null, mo
   if (chart.unknownHour) {
     lines.push('（时辰不详，以下不计时柱）');
   }
-  const natalGroups = chart.reading?.evidence?.groups;
-  if (natalGroups?.length) lines.push('原局：' + natalGroups.map((group) => group.name).join('、'));
-  layers.forEach((layer) => {
-    const text = layer.facts.length ? layer.facts.join('；') : '—';
-    lines.push(`${layer.label} · ${layer.ganZhi}：${text}`);
-  });
+  for (const { label, items } of relationMap(chart.pillars, layers).sections) {
+    const text = items.map(({ kind, text }) =>
+      ['三合', '三会', '三刑'].includes(kind) ? text : kind + ' · ' + text);
+    lines.push(label + '：' + (text.join('；') || '—'));
+  }
 
   return lines.join('\n');
 }

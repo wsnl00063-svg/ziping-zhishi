@@ -212,10 +212,26 @@ export function annualForecast(input, r, layers, year) {
   };
 }
 
+export function periodReason(row) {
+  // 合前、不同留法、原局可能是三个不同分支。不能把原局篇名冠在合后判断上。
+  if (row.review) {
+    const { kind, before, paths } = row.review;
+    const name = view => view.branch || view.pattern;
+    const candidates = [...new Set(paths.map(p => name(p.after)))];
+    const type = ({ 原运同字: '原局和运干同字', 原局多位: '原局有多位可合',
+      运干待核: '运中配合仍待核', 原食已合: '原局食神已合' })[kind] || kind;
+    const changes = candidates.length ? '，合后候选为' + candidates.join('、') : '';
+    return type + '（合前为' + name(before) + changes + '）。' + row.reason;
+  }
+  const source = row.basisPattern;
+  return (source ? '依格取运（《' + source.chapter + '》 · ' + source.label + '）：' : '') + row.reason;
+}
+
 export function forecastText(report) {
-  return [report.heading, report.basis, ...conditionText(report.conditions), '现实推测（待验证）　' + report.prediction,
+  return [report.heading, report.basis, ...conditionText(report.conditions),
+    (report.trial ? '试算说明　' : '现实推测（待验证）　') + report.prediction,
     ...report.rows.flatMap(row => [
-      '〔' + row.tone + '〕' + row.title + '　' + row.reason,
+      '〔' + row.tone + '〕' + row.title + '　' + periodReason(row),
       ...(row.evidence || []),
       ...(row.review?.evidence || []),
       '依据　' + row.chapters.map(name => '《' + name + '》').join('、')

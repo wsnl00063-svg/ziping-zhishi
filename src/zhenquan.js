@@ -379,9 +379,16 @@ export function judgeChart(input) {
   return readPattern(input, null, []);
 }
 
+// 试算从原四柱重走取格流程，不在默认报告上替换一个结论。
+export function judgeHypothesis(input, assumption) {
+  const pillars = knownPillars(input);
+  if (pillars.length !== 4) return null;
+  return readPattern(pillars, null, [], assumption);
+}
+
 // 合后重判只更换正在起作用的明干。原来的四个地支、日主和干位始终不动。
 // 运、年干分别用 4、5 标识，不能把它们移到已经受合的年、月、时位。
-export function judgeRemaining(input, active, addedBranches = []) {
+export function judgeRemaining(input, active, addedBranches = [], assumption = null) {
   const pillars = knownPillars(input);
   if (pillars.length !== 4) return null;
   const day = pillars[2].gan;
@@ -394,10 +401,10 @@ export function judgeRemaining(input, active, addedBranches = []) {
     seen.add(index);
     return { index, gan, god: tenGod(day, gan), label: ['年干','月干','','时干','大运干','流年干'][index] };
   }).sort((a, b) => a.index - b.index);
-  return readPattern(pillars, stems, addedBranches);
+  return readPattern(pillars, stems, addedBranches, assumption);
 }
 
-function readPattern(input, visible, addedBranches) {
+function readPattern(input, visible, addedBranches, assumption = null) {
   const pillars = knownPillars(input);
   const partial = pillars.length < 4;
   const combines = analyzeStemCombines(pillars, visible && new Set(visible.map(s => s.index)));
@@ -416,6 +423,10 @@ function readPattern(input, visible, addedBranches) {
 
   const direct = qi.filter((item) => stems.some((stem) => stem.gan === item.gan));
   const strength = assessStrength(pillars, stems, addedBranches);
+  if (assumption?.strength && strength.verdict === '强弱未定') {
+    strength.verdict = assumption.strength;
+    strength.reason = '试算暂按日主' + assumption.strength + '。原判依据为' + strength.reason;
+  }
   const conflict = monthConflict(branches);
 
   function finish(pattern, usage, usefulGod, usefulState, verdict, extra = {}) {
@@ -460,6 +471,7 @@ function readPattern(input, visible, addedBranches) {
       wealth: WEALTH.includes(usefulGod) || usefulGod === '财星',
       mixedMonth: Boolean(STORE[monthZhi])
     };
+    if (assumption) reading.assumption = assumption;
     if (conflict && !reading.reasons.includes(conflict.text)) reading.reasons.push(conflict.text);
     if (!partial && conflict?.type === 'water' && !reading.breaks.includes('辰中水根受累')) {
       reading.breaks.push('辰中水根受累');
@@ -543,8 +555,29 @@ function readPattern(input, visible, addedBranches) {
   const ben = qi[0];
   const meet = monthMeet(branches);
   const store = STORE[monthZhi];
+  // 只能保留仍有透干或会支依据的原候选。合去独透后，恢复按余干自然取格。
+  const pick = assumption?.god;
+  const viaStem = pick && direct.find(q => q.god === pick);
+  const viaGroup = pick && meet && meet === assumption.group && (assumption.groupStem
+    ? stems.some(s => s.gan === assumption.groupStem && s.god === pick)
+    : tenGod(day, hideOf(meet[1])[0]) === pick);
+  const chosenTrial = viaStem || (viaGroup && { god: pick });
+  if (chosenTrial && !['比肩', '劫财'].includes(pick)) {
+    // 会支所见的明干未必与月支藏干同字。只凭会支时另记未透，不套杂气无会的缺项。
+    const shown = stems.find(s => s.god === pick);
+    const inner = evaluate(pick, stems, branches, monthZhi, true);
+    if (!shown) {
+      inner.reasons.push('仅据' + meet + '试取' + pick + '，未见' + pick + '透干。');
+      if (inner.status === '成格') inner.status = '未纯';
+    }
+    const basis = viaStem ? viaStem.gan + '透干' : meet + (shown ? '且' + shown.gan + '透干' : '');
+    return finish(pick + '格', inner.usage, pick, basis, inner, {
+      primaryNote: '试算按' + basis + '取' + pick + '，其余干支仍参与制护。',
+      purityNotes: analyzePurity(direct)
+    });
+  }
   const context = { strength, stems, branches, qi, direct, meet, store, conflict };
-  const special = contextualPattern(context) || storeKill(context);
+  const special = !chosenTrial && (contextualPattern(context) || storeKill(context));
   if (special) {
     const { item, branch, note, status } = special;
     const lu = item.god === '比肩';
@@ -555,7 +588,7 @@ function readPattern(input, visible, addedBranches) {
       exposed ? exposed.gan + '透干' : item.gan + '未透',
       { status, reasons: [note] }, { branch, primaryNote: note });
   }
-  if (meet) {
+  if (meet && !chosenTrial) {
     const center = hideOf(meet[1])[0];
     const god = tenGod(day, center);
     const feature = { 比肩: '比劫', 劫财: '比劫', 食神: '食伤', 伤官: '食伤', 正财: '财', 偏财: '财', 正官: '官杀', 七杀: '官杀', 正印: '印', 偏印: '印' }[god];
@@ -564,30 +597,30 @@ function readPattern(input, visible, addedBranches) {
     });
   }
   const indirect = store && stems.find((s) => s.gan === store);
-  if (store && direct.length > 1) {
+  if (store && direct.length > 1 && !chosenTrial) {
     return finish('杂气兼透', '待核', '', direct.map((t) => t.gan + t.god).join('、'), {
       status: '待核', reasons: ['《论杂气如何取用》兼看所透之干，须辨彼此生克，不按固定次序取一种']
     }, { purityNotes: analyzePurity(direct) });
   }
-  if (indirect && !direct.length && ['比肩', '劫财'].includes(indirect.god)) {
+  if (!chosenTrial && indirect && !direct.length && ['比肩', '劫财'].includes(indirect.god)) {
     return finish('杂气月', '待核', '', store + indirect.god + '见于' + indirect.label, {
       status: '待核', reasons: ['与库中五行同气的比劫透出，尚不足以确定取格方向']
     });
   }
-  if (indirect && !direct.length) {
+  if (!chosenTrial && indirect && !direct.length) {
     evidence.reveals = monthZhi + '为' + element(store) + '库，' + indirect.label + '见' + store;
     const inner = evaluate(indirect.god, stems, branches, monthZhi, true);
     inner.reasons.unshift('按库中五行取' + store + '为候选，与藏干同字透出分开看');
     inner.status = '待核';
     return finish(indirect.god + '格', inner.usage, indirect.god, store + '见于' + indirect.label, inner);
   }
-  if (store && !direct.length) {
+  if (!chosenTrial && store && !direct.length) {
     return finish('杂气月', '待核', '', '未见透干会支', {
       status: '待核', reasons: ['仅凭月支本气不足以确定取格方向']
     });
   }
 
-  if (YANG_REN[day] === monthZhi) {
+  if (!chosenTrial && YANG_REN[day] === monthZhi) {
     const officer = ofGods(stems, ['正官']);
     const kill = ofGods(stems, ['七杀']);
     const wealth = ofGods(stems, WEALTH);
@@ -624,9 +657,9 @@ function readPattern(input, visible, addedBranches) {
     return finish('阳刃格', '逆用', usefulGod, hasControl ? '透干' : '未见', verdict);
   }
 
-  const active = store ? direct[0] : ben;
+  const active = chosenTrial || (store ? direct[0] : ben);
   if (active.god === '比肩' || active.god === '劫财') {
-    const pattern = active.god === '比肩' && !store ? '建禄格' : '月劫格';
+    const pattern = active.god === '比肩' && !store && (!chosenTrial || ben.god === '比肩') ? '建禄格' : '月劫格';
     const choice = luJieChoice(stems, combines);
     if (!choice) {
       return finish(pattern, '月令另取', '', '未取到财官杀食伤', {

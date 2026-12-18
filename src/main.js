@@ -4,8 +4,10 @@ import { CLASSIC_CASES, CLASSIC_GROUPS, chapterUrl, compareClassic } from './cla
 import { correctionText, formatChartText, yunText } from './export.js';
 import { PLACES, placeById } from './places.js';
 import { periodSummary } from './plain.js';
-import { annualForecast, FORTUNE_NOTE } from './fortune.js';
+import { FORTUNE_NOTE, periodReason } from './fortune.js';
+import { forecastView, trialSummary } from './forecast-view.js';
 import { analyzePeriods } from './relations.js';
+import { markedPair, relationPanel } from './relation-panel.js';
 import { analyzeLuckDetailed } from './zhenquan.js';
 import {
   MAX_NOTE_LENGTH,
@@ -37,6 +39,7 @@ let activeClassic = null;
 let classicGroup = '全部';
 let activeSect = 2;
 let selection;
+let trialKey = '';
 let editingNoteId = null;
 let confirmingClear = false;
 let savedFeedback = { text: '', error: false };
@@ -224,6 +227,7 @@ function renderClassics() {
 }
 
 function openClassic(example) {
+  trialKey = '';
   activeClassic = example;
   lastChart = buildClassicChart(example);
   selection = defaultSelection(lastChart);
@@ -268,6 +272,7 @@ function submitForm({ preserveSelection = false } = {}) {
       chart = buildChart(input);
     }
     lastInput = input;
+    trialKey = '';
     lastChart = chart;
     lastChart.place = input.placeId === 'custom' ? `经度 ${input.longitude}°` : placeById(input.placeId).name;
     if (!preserveSelection || !selection) {
@@ -619,6 +624,7 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
   const summary = periodSummary(dayun, year, month, dates, selection.month, day, hour);
   const layers = analyzePeriods(chart.pillars,
     [dayun.detail, year.detail, month.detail, day.detail, hour.detail]);
+  const view = forecastView(chart, dayun, year, layers, trialKey);
   const altChart = chart.lateZiBoundary && lastInput
     ? Object.assign(buildChart({ ...lastInput, sect: chart.sect === 2 ? 1 : 2 }), { place: chart.place })
     : null;
@@ -647,6 +653,7 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
         hour,
         summary,
         layers,
+        view,
         note: currentSavedItem()?.note || ''
       });
       const ok = await copyText(text);
@@ -666,12 +673,12 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
     altChart ? lateZiCompareView(chart, altChart) : null,
     h('div', { class: 'birth-line' }, chart.pillars.map((pillar, i) => h('div', {}, [
       h('span', {}, ['出生年', '出生月', '出生日', '出生时辰'][i]),
-      h('b', {}, i === 3 && chart.unknownHour ? '不详' : pillar.ganZhi)
+      h('b', {}, i === 3 && chart.unknownHour ? '不详' : markedPair(h, pillar.ganZhi, i))
     ]))),
     h('section', { class: 'periods', 'aria-live': 'polite' }, [
-      h('div', { class: 'period-line' }, summary.periods.map((item) => h('div', {}, [
+      h('div', { class: 'period-line' }, summary.periods.map((item, i) => h('div', {}, [
         h('span', {}, item.label),
-        h('b', {}, item.value),
+        h('b', {}, markedPair(h, item.value, i + 4)),
         h('small', {}, item.date)
       ]))),
       h('div', { class: 'range' }, [
@@ -680,7 +687,8 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
         h('span', {}, `流时 ${summary.hourText}`)
       ])
     ]),
-    forecastPanel(chart, layers, dayun, year),
+    relationPanel(h, chart, layers),
+    forecastPanel(view, dayun),
     h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
       h('summary', {}, '查看完整排盘与时间校正'),
       h('div', { class: 'facts' }, [
@@ -754,19 +762,7 @@ function renderResult({ autoOpenZhenquan = false } = {}) {
       index === selection.hour,
       () => { selection = { ...selection, hour: index }; renderResult(); }
     ))),
-    zhenquanSection(chart, layers, [dayun.detail, year.detail, month.detail]),
-    h('details', { class: 'reference relations', 'data-section': 'relations' }, [
-      h('summary', {}, '查看干支关系'),
-      chart.unknownHour && h('p', { class: 'note' }, '时辰不详，以下不计时柱。'),
-      chart.reading.evidence.groups.length > 0 && h('div', { class: 'relation' }, [
-        h('strong', {}, '原局'),
-        h('div', {}, chart.reading.evidence.groups.map((group) => group.name).join('、'))
-      ]),
-      ...layers.map((layer) => h('div', { class: 'relation' }, [
-        h('strong', {}, layer.label + ' · ' + layer.ganZhi),
-        h('div', {}, layer.facts.length ? layer.facts.map((line) => h('div', {}, line)) : '—')
-      ]))
-    ]),
+    zhenquanSection(chart, layers, [dayun.detail, year.detail, month.detail], view),
     h('details', { class: 'reference', 'data-section': 'cards' }, [
       h('summary', {}, '查看大运、流年、流月、流日、流时详情'),
       h('p', { class: 'note' }, `流月起止（北京时间）　${summary.exact}`),
@@ -840,13 +836,13 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
     ]),
     h('div', { class: 'birth-line' }, chart.pillars.map((pillar, i) => h('div', {}, [
       h('span', {}, ['年柱', '月柱', '日柱', '时柱'][i]),
-      h('b', {}, pillar.ganZhi)
+      h('b', {}, markedPair(h, pillar.ganZhi, i))
     ]))),
     h('section', { class: 'periods', 'aria-live': 'polite' }, [
       h('div', { class: 'period-line is-classic' }, [
         h('div', {}, [
           h('span', {}, '所选大运'),
-          h('b', {}, dayun.ganZhi),
+          h('b', {}, markedPair(h, dayun.ganZhi, 4)),
           h('small', {}, `${dayun.stepLabel} · ${chart.yun.forward ? '顺行' : '逆行'}`)
         ]),
         h('div', {}, [
@@ -861,6 +857,7 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
         ])
       ])
     ]),
+    relationPanel(h, chart, layers),
     h('details', { class: 'reference full-chart', 'data-section': 'chart' }, [
       h('summary', {}, '查看完整四柱与藏干五行'),
       h('div', { class: 'pillars' }, chart.pillars.map((pillar) => pillarCard(pillar))),
@@ -891,17 +888,6 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
       () => { selection = { ...selection, dayun: index }; renderResult(); }
     ))),
     zhenquanSection(chart, layers, [dayun.detail]),
-    h('details', { class: 'reference relations', 'data-section': 'relations' }, [
-      h('summary', {}, '查看干支关系'),
-      chart.reading.evidence.groups.length > 0 && h('div', { class: 'relation' }, [
-        h('strong', {}, '原局'),
-        h('div', {}, chart.reading.evidence.groups.map((group) => group.name).join('、'))
-      ]),
-      ...layers.map((layer) => h('div', { class: 'relation' }, [
-        h('strong', {}, layer.label + ' · ' + layer.ganZhi),
-        h('div', {}, layer.facts.length ? layer.facts.map((line) => h('div', {}, line)) : '—')
-      ]))
-    ]),
     h('details', { class: 'reference', 'data-section': 'cards' }, [
       h('summary', {}, '查看所选大运详情'),
       h('div', { class: 'flow-cards' }, [
@@ -919,9 +905,9 @@ function renderClassicResult(chart, root, { autoOpenZhenquan = false } = {}) {
   renderSaved();
 }
 
-function conditionPanel(info) {
+function conditionPanel(info, secondary = false) {
   if (!info) return null;
-  return h('section', { class: 'forecast-conditions', 'data-conditions': info.kind, 'aria-label': '条件推演与待核依据' }, [
+  return h('section', { class: 'forecast-conditions', 'data-conditions': secondary ? null : info.kind, 'aria-label': '条件推演与待核依据' }, [
     h('h3', {}, info.question),
     h('p', {}, info.lead),
     ...info.paths.map(path => h('div', { class: 'condition-path' }, [
@@ -935,23 +921,50 @@ function conditionPanel(info) {
   ]);
 }
 
-function forecastPanel(chart, layers, dayun, year) {
-  const report = annualForecast(chart.pillars, chart.reading, layers, year.year);
-  if (!report) return h('p', { class: 'note', 'data-no-forecast': 'true' },
+function trialBar(view) {
+  if (!view.options.length) return null;
+  const buttons = [{ key: '', label: '默认' }, ...view.options];
+  return h('div', { class: 'trial-bar' }, [
+    h('div', { class: 'trial-buttons', role: 'group', 'aria-label': '按假设试算' }, [
+      h('span', {}, '按假设试算'),
+      ...buttons.map(option => h('button', {
+        type: 'button', class: 'quiet btn-sm', 'data-trial': option.key,
+        'aria-pressed': String((view.trial?.key || '') === option.key),
+        onclick: () => {
+          if (trialKey === option.key) return;
+          trialKey = option.key;
+          renderResult();
+          app.querySelector('[data-trial][aria-pressed="true"]')?.focus({ preventScroll: true });
+        }
+      }, option.label))
+    ]),
+    h('small', {}, view.trial
+      ? (view.reading.usage === '月令另取' && view.trial.god ? '按' + view.reading.pattern + '另取' + view.reading.usefulGod + '为用。' : '') +
+        '切换年份和大运会保留此前提，重新排盘恢复默认。'
+      : '每次只改一个前提。展开逐年对照，可查看它对各年的影响。')
+  ]);
+}
+
+function forecastPanel(view, dayun) {
+  if (!view) return h('p', { class: 'note', 'data-no-forecast': 'true' },
     '时辰不详，暂不推断吉凶。补齐出生时辰后可查看推演。');
+  const { report, trial, years } = view;
+  const changed = years.filter(v => v.report.tone !== v.baseline.tone).length;
   return h('section', { class: 'forecast', 'aria-label': '原局与岁运推演' }, [
+    trialBar(view),
     h('h2', { 'data-forecast': 'true' }, report.heading),
+    trial && h('p', { class: 'trial-result', role: 'status' }, trialSummary(report)),
     h('p', {}, report.basis),
     conditionPanel(report.conditions),
     h('p', { class: 'forecast-observation' }, [
-      h('strong', {}, '现实推测 · 待验证　'), report.prediction
+      h('strong', {}, trial ? '试算说明　' : '现实推测 · 待验证　'), report.prediction
     ]),
     h('details', { 'data-section': 'forecast-proof' }, [
       h('summary', {}, '查看推演过程与原著依据'),
       h('dl', { class: 'reading-rows' }, report.rows.map(row => h('div', {}, [
         h('dt', {}, row.title),
         h('dd', {}, [
-          h('strong', {}, row.tone + '　'), row.reason,
+          h('strong', {}, row.tone + '　'), periodReason(row),
           ...(row.evidence || []).map(line => h('div', { class: 'forecast-source' }, line)),
           ...(row.review?.evidence || []).map(line => h('div', { class: 'forecast-source' }, line)),
           h('div', { class: 'forecast-source' }, row.chapters.map(chapter =>
@@ -961,17 +974,18 @@ function forecastPanel(chart, layers, dayun, year) {
       ])))
     ]),
     h('details', { 'data-section': 'year-compare' }, [
-      h('summary', {}, dayun.detail ? '同运逐年对照' : '起运前逐年对照'),
-      h('div', { class: 'year-options' }, dayun.years.map((item, index) => {
-        const yearly = analyzePeriods(chart.pillars, [dayun.detail, item.detail]);
-        const { displayTone } = annualForecast(chart.pillars, chart.reading, yearly, item.year);
+      h('summary', {}, (dayun.detail ? '同运逐年对照' : '起运前逐年对照') +
+        (trial ? ' · ' + report.trial + (changed ? '，' + changed + ' 年有变' : '，无变化') : '')),
+      h('div', { class: 'year-options' }, years.map(({ item, report: annual, baseline }, index) => {
         return h('button', {
-          class: 'quiet btn-sm', type: 'button', 'aria-pressed': item === year,
+          class: 'quiet btn-sm', type: 'button', 'aria-pressed': item === view.item,
+          'data-changed': trial && baseline.tone !== annual.tone ? 'true' : null,
           onclick: () => {
             selection = { ...selection, year: index, month: 0, day: 0, hour: 0 };
             renderResult();
           }
-        }, item.year + ' ' + item.ganZhi + ' · ' + displayTone);
+        }, [item.year + ' ' + item.ganZhi + ' · ' + annual.displayTone,
+          trial && h('small', {}, '默认 ' + baseline.displayTone + (baseline.tone !== annual.tone ? ' · 有变化' : ''))]);
       }))
     ]),
     h('small', {}, FORTUNE_NOTE)
@@ -985,9 +999,10 @@ function zhenquanStatusClass(status) {
   return 'is-pending';
 }
 
-function zhenquanSection(chart, layers, selectedDetails) {
-  const reading = chart.reading;
-  const luckLayers = analyzeLuckDetailed(chart.pillars, reading, layers.slice(0, 3), selectedDetails);
+function zhenquanSection(chart, layers, selectedDetails, view = null) {
+  const reading = view?.reading || chart.reading;
+  const report = view?.report;
+  const luckLayers = analyzeLuckDetailed(chart.pillars, reading, layers.slice(0, 3), selectedDetails, report);
   const deepChecks = [
     ...(reading.purityNotes || []),
     ...(reading.phaseGod?.warnings || []),
@@ -1004,9 +1019,9 @@ function zhenquanSection(chart, layers, selectedDetails) {
   ].filter(Boolean);
 
   return h('details', { class: 'reference zhenquan-box', 'data-section': 'zhenquan' }, [
-    h('summary', {}, '查看《子平真诠》格局与行运核对'),
+    h('summary', {}, '查看《子平真诠》格局与行运核对' + (report?.trial ? ' · 试算 · ' + report.trial : '')),
     chart.unknownHour && h('p', { class: 'note' }, '时辰不详，只核已知三柱与岁运的干支关系，暂不定成败、相神及取运分支。'),
-    h('dl', { class: 'reading-rows' }, readingRows(reading, layers).map(({ title, body }) =>
+    h('dl', { class: 'reading-rows' }, readingRows(reading, report ? [] : layers).map(({ title, body }) =>
       h('div', {}, [h('dt', {}, title), h('dd', {}, body)])
     )),
     h('details', { class: 'zq-proof', 'data-section': 'proof' }, [
@@ -1067,12 +1082,13 @@ function zhenquanSection(chart, layers, selectedDetails) {
         ])
       ]) : null,
       h('div', { class: 'zq-section' }, [
-        h('h3', {}, reading.partial ? '已知三柱的气候调候' : '气候调候与本格取运法度'),
+        h('h3', {}, reading.partial ? '已知三柱的气候调候' : '原局参考 · 气候调候与本格取运法度'),
         reading.climate?.principle ? h('p', { class: 'zq-climate' }, reading.climate.principle) : null,
         reading.luckGuide?.length ? h('ul', { class: 'zq-list' }, reading.luckGuide.map((line) => h('li', {}, line))) : null
       ]),
       h('div', { class: 'zq-section' }, [
-        h('h3', {}, reading.partial ? '所选岁运与已知三柱（干支分看）' : '所选岁运逐层核对（干支分看 · 依格取运 · 成格变格）'),
+        h('h3', {}, reading.partial ? '所选岁运与已知三柱（干支分看）' : '所选岁运逐层核对'),
+        report && h('p', { class: 'zq-focus', 'data-year-verdict': 'true' }, report.heading + '　' + report.basis),
         h('div', { class: 'zq-layers' }, luckLayers.map((layer) => h('div', { class: 'zq-layer' }, [
           h('div', { class: 'zq-layer-head' }, [
             h('strong', {}, `${layer.label} · ${layer.ganZhi}`),
@@ -1082,6 +1098,14 @@ function zhenquanSection(chart, layers, selectedDetails) {
             h('div', {}, [h('span', {}, '运干（动）'), layer.stemNote]),
             h('div', {}, [h('span', {}, '运支（静）'), layer.branchNote])
           ]),
+          layer.verdict ? h('div', { class: 'zq-luck-match', 'data-period-verdict': layer.label }, [
+            h('div', { class: 'zq-luck-match-title' }, layer.verdict.title + ' · ' + layer.verdict.tone),
+            h('div', {}, periodReason(layer.verdict)),
+            ...[...(layer.verdict.evidence || []), ...(layer.verdict.review?.evidence || [])]
+              .map(text => h('div', { class: 'forecast-source' }, text)),
+            layer.label === '流年' && conditionPanel(report.conditions, true),
+            h('small', {}, layer.verdict.chapters.map(c => '《' + c + '》').join(''))
+          ]) : null,
           layer.luckMatches?.length && reading.subPattern ? h('div', { class: 'zq-luck-match' }, [
             h('div', { class: 'zq-luck-match-title' }, `按《${reading.subPattern.chapter}》核对 · ${reading.subPattern.label}`),
             h('ul', { class: 'zq-luck-match-list' }, layer.luckMatches.map((line) => h('li', {}, line)))

@@ -317,7 +317,7 @@ export function reviewBinding(pillars, r, layer, parent, state, originalFood = f
   const cache = new Map();
   function read(stems) {
     const key = positionKey(stems);
-    if (!cache.has(key)) cache.set(key, snapshot(judgeRemaining(pillars, stems, extra), branches));
+    if (!cache.has(key)) cache.set(key, snapshot(judgeRemaining(pillars, stems, extra, r.assumption), branches));
     return cache.get(key);
   }
   const kind = bindingType(state) || '原食已合';
@@ -390,9 +390,9 @@ export function reviewBinding(pillars, r, layer, parent, state, originalFood = f
   if (r.phaseGod.warnings.length || r.reversals.length || before.r.conflict) {
     // 出生时另有冲合或反转，再以原支重算一遍，避免借当层新增的支根推导干合。
     const base = pillars.map(p => p.zhi);
-    const core = snapshot(judgeRemaining(pillars, initial), base);
+    const core = snapshot(judgeRemaining(pillars, initial, [], r.assumption), base);
     for (const { left } of choices) {
-      const next = snapshot(judgeRemaining(pillars, left), base);
+      const next = snapshot(judgeRemaining(pillars, left, [], r.assumption), base);
       const corroborates = compare(core, next, difference(core.data, next.data));
       if (!corroborates.some(e => e.reason === first.reason && e.tone === first.tone)) {
         return wait('保留原支时不能复现相同作用');

@@ -441,7 +441,7 @@ export function analyzePhaseGod(reading, branches) {
 }
 
 // 七、《论喜忌干支有别》与《论行运成格变格》：逐层将岁运拆为“运干 / 运支 / 成格变格线索”
-export function analyzeLuckDetailed(input, reading, periodLayers, selectedDetails) {
+export function analyzeLuckDetailed(input, reading, periodLayers, selectedDetails, report = null) {
   const pillars = knownPillars(input);
   const dayGan = pillars[2].gan;
   const monthZhi = pillars[1].zhi;
@@ -481,6 +481,18 @@ export function analyzeLuckDetailed(input, reading, periodLayers, selectedDetail
 
     const formations = layer.groups.filter(isFormation);
     if (formations.length) branchParts.push('补齐' + formations.map((g) => g.name).join('、'));
+
+    // 个人盘以同一份岁运报告为准。月只列干支事实，不能借原局的取运表再断一次。
+    if (report && !reading.partial) {
+      const verdict = idx === 0 ? report.rows[1] : idx === 1 ? report.rows.at(-1) : null;
+      return {
+        label: layer.label, ganZhi: layer.ganZhi, verdict,
+        stemNote: stemParts.join('，'), branchNote: branchParts.join('，'),
+        headline: verdict ? layer.label + '作用 · ' + verdict.tone : '只列干支关系',
+        links: layer.facts.filter(line => !formations.some(g => g.name === line)),
+        transformNotes: [], luckMatches: [], specialLuckMatches: [], notes: []
+      };
+    }
 
     // 《论行运成格变格》线索
     const transformNotes = [];
