@@ -36,6 +36,14 @@ function summarize(sample, expected) {
         }
         for (const item of report.rows.slice(1)) {
           assert(Array.isArray(item.effects));
+          if (item.binding) {
+            assert(item.evidence.includes(item.binding.detail));
+            if (item === row && item.pending) assert(report.basis.includes(item.binding.summary));
+            if (!['原干单合','岁运单合'].includes(item.binding.kind)) {
+              assert(!item.held?.length);
+              assert(!item.replaces?.includes('stem'));
+            }
+          }
           for (const effect of item.effects) {
             assert(effect.reason && effect.chapters.length && Array.isArray(effect.targets));
             assert(!unresolved(effect.tone));

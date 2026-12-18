@@ -6,9 +6,13 @@ import { originalSample, secondSample, independentSample, validationSample } fro
 import { buildChart } from '../src/chart.js';
 import { annualForecast } from '../src/fortune.js';
 import { analyzePeriods } from '../src/relations.js';
+import { bindingType, stemTransition } from '../src/luck-state.js';
 
 const historical = process.argv.includes('--historical');
-const base = historical ? 'd299a4553f9d4eec989c3a556cfce2e0246d800d' : '7ca49247943374ff914abcd52cb5638167fe6a37';
+const bindings = process.argv.includes('--bindings');
+assert(!(bindings && historical), '请分别运行 --bindings 和 --historical');
+const base = bindings ? '7c7593cbd18396a1437bf8c36cc7abd231a8698b' :
+  historical ? 'd299a4553f9d4eec989c3a556cfce2e0246d800d' : '7ca49247943374ff914abcd52cb5638167fe6a37';
 const root = new URL('../src/', import.meta.url).href;
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -37,7 +41,22 @@ const samples = [originalSample(), secondSample()];
 if (!historical) samples.push(independentSample(), validationSample());
 const seen = new Set();
 const directional = t => single(t) || t === '吉凶并见';
+const pendingBinding = f => ['干合','岁运合'].includes(f.pending);
+const bindingAudit = () => ({ 旧版待核: {}, 复核结果: {}, 新增待核: {}, 本版待核: {} });
+const originalBindings = bindingAudit();
+function trace(audit, prior, result, reading, layers) {
+  if (pendingBinding(prior)) {
+    const luck = prior.rows.length === 3 ? prior.rows[1] : null;
+    const parent = luck && { ...layers[0], judgment: luck, held: luck.held };
+    const state = stemTransition(reading, layers[1], parent);
+    const kind = bindingType(state) || '原食已合';
+    add(audit.旧版待核, kind);
+    add(audit.复核结果, result.pending || result.tone);
+  } else if (pendingBinding(result)) add(audit.新增待核, prior.pending || prior.tone);
+  if (pendingBinding(result)) add(audit.本版待核, result.pending);
+}
 for (const [index, inputs] of samples.entries()) {
+  const audit = bindingAudit();
   const counts = { before: {}, after: {} };
   const change = { 新增单向: 0, 撤回单向: 0, 单向反转: 0, 新增含并见: 0, 撤回含并见: 0 };
   for (const input of inputs) {
@@ -59,12 +78,16 @@ for (const [index, inputs] of samples.entries()) {
         const year = step.years[j];
         assert.equal(year.year, y.year);
         assert.equal(year.ganZhi, y.ganZhi);
-        const prior = fortune.annualForecast(old.pillars, r, relations.analyzePeriods(old.pillars,
-          [d.detail, y.detail]), y.year);
+        const layers = relations.analyzePeriods(old.pillars, [d.detail, y.detail]);
+        const prior = fortune.annualForecast(old.pillars, r, layers, y.year);
         const result = annualForecast(now.pillars, now.reading, analyzePeriods(now.pillars,
           [step.detail, year.detail]), year.year);
         const a = prior.tone;
         const b = result.tone;
+        if (bindings) {
+          trace(audit, prior, result, r, layers);
+          if (index < 2) trace(originalBindings, prior, result, r, layers);
+        }
         add(counts.before, a);
         add(counts.after, b);
         if (index < 2) add(transitions[a] ??= {}, b);
@@ -89,6 +112,11 @@ for (const [index, inputs] of samples.entries()) {
     }
   }
   console.log('第' + (index + 1) + '组', counts, change);
+  if (bindings) console.log('干合去留', audit);
+}
+if (bindings) {
+  assert.equal(Object.values(originalBindings.旧版待核).reduce((a, b) => a + b), 11502);
+  console.log('原两组干合去留', originalBindings);
 }
 console.log('原两组合计', transitions);
 if (historical) {

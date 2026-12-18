@@ -44,14 +44,25 @@ export function stemTransition(r, layer, parent, scenario = '') {
   const all = prior ? [...visible, prior] : visible;
   const contacts = scenario === 'free' ? [] : all.filter(s => s.gan === HE[incoming.gan]);
   const target = contacts.length === 1 ? contacts[0] : null;
-  const contested = contacts.length > 0 && (!target || !before.stems.includes(target) ||
-    all.some(s => s.gan === incoming.gan));
+  const rivals = contacts.length ? all.filter(s => s.gan === incoming.gan) : [];
+  const contested = contacts.length > 0 && (!target || !before.stems.includes(target) || rivals.length > 0);
   const after = scenario === 'bound' ? before : contested ? null :
     roles(target ? before.stems.filter(s => s !== target) : [...before.stems, incoming]);
   const priorStem = !parent?.judgment?.pending && parent?.judgment?.effects.find(e => e.source === 'stem');
   return { before, after, incoming, prior, priorFree, priorUncertain: priorAvailable && !priorFree,
-    target, contacts, contested,
+    target, contacts, contested, rivals, priorStem,
     priorSupported: priorStem?.tone === GOOD, priorHarmful: priorStem?.tone === BAD };
+}
+
+// 只辨位置和关系，不在这里推断哪一干得用。原局重见与岁运重见分开记录。
+export function bindingType(state) {
+  const { contacts, prior, incoming, before, target, after } = state;
+  if (!contacts.length) return null;
+  if (!target) return contacts.some(s => s.index === 4) ? '原运同字' : '原局多位';
+  if (after) return target.index === 4 ? '岁运单合' : '原干单合';
+  if (target.index === 4) return state.priorUncertain ? '运干待核' : '运干另合';
+  if (incoming.gan === prior?.gan) return '岁运同字';
+  return before.stems.includes(target) ? '同字争合' : '原干另合';
 }
 
 // 比较同一格局在加入一干前后的配合。只取有成败、救应明文的关系。

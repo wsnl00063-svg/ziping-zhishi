@@ -20,7 +20,9 @@
 
 格局取法不唯一时会逐一对照。对部分强弱、干合、月冲未定的年份，展开后可以查看两种假设下的依据。两种假设方向相反时保留分歧。「吉凶并见」要求同一组条件下有独立的吉、凶两项依据。
 
-运行 `node scripts/fortune-coverage.mjs` 可以复查四组构造盘的年度覆盖率。运行 `node scripts/fortune-audit.mjs --examples` 可以逐年与上版对照，需 Node.js 24 和本地 Git 提交历史。样本、统计口径和未定原因见[规则说明](docs/zhenquan.md#年度覆盖率复查)。
+遇到天干相合时，先看是哪两干、是否有其他干相争，再查合后还有谁能承担原有的作用。例如正偏财都透出，只合住一位，不能直接认定财已尽去。页面和复制文本都保留这些依据。详见[天干合后去留专项复核](docs/zhenquan.md#天干合后去留专项复核)。
+
+运行 `node scripts/fortune-coverage.mjs` 可以复查四组构造盘的年度覆盖率。运行 `node scripts/fortune-audit.mjs --bindings --examples` 可以逐年与上版对照，需 Node.js 24 和本地 Git 提交历史。样本、统计口径和未定原因见[规则说明](docs/zhenquan.md#年度覆盖率复查)。
 
 ## 运行
 

@@ -171,7 +171,7 @@ export function annualForecast(input, r, layers, year) {
     annual.chapters = [...new Set([...annual.chapters, ...blocked.flatMap(e => e.chapters)])];
   }
   const revised = annual.replaces?.length && !annual.pending;
-  const summary = pending ? PENDING[pending]
+  const summary = pending ? annual.binding?.summary || PENDING[pending]
     : revised ? '流年改变了' + annual.replaces.map(k => k === 'month' ? '月令冲合' : '运干的制护').join('和') +
       '，按变化后仍有效的条件判断。' + (tone === MIXED ? '另有未解的相反作用。' : '')
     : tone === STABLE ? '本年有制护，未见明确的新增顺逆。'

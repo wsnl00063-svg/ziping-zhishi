@@ -1,6 +1,6 @@
 import { CLASH, HE, PAIR, completeGroups, element, hideOf, tenGod } from './branches.js';
 import { monthOptions, monthlyChange, keepsMonth, combinedDuty, jointUse } from './luck-month.js';
-import { bindingDuty } from './luck-bindings.js';
+import { bindingDuty, bindingEvidence, soleDuty } from './luck-bindings.js';
 import { balanceOf, balanceSignal, balanceEffects, supportByRoot } from './luck-balance.js';
 import { commonJudgment, compareStrengths } from './luck-alternatives.js';
 import { luJieChoice } from './pattern-context.js';
@@ -20,7 +20,7 @@ const undecided = (pending, reason, chapter) => ({
 
 // 《论行运》《论十干合而不合》按被合的那一干分喜忌。用官逢合、合一留一、
 // 合去伤官与合伤相神不能共用同一个结论。岁运没有原局干位，不假设紧贴或合化。
-function meeting(r, gan, god, parent) {
+function meeting(r, gan, god, parent, state) {
   const stems = r.evidence.stems;
   const target = HE[gan];
   const joins = stems.filter(s => s.gan === target);
@@ -32,6 +32,19 @@ function meeting(r, gan, god, parent) {
   const other = joins[0];
   const role = GROUP[other.god];
   if (unavailable(r, other) || stems.some(s => s.gan === gan)) return unclear();
+  // 月令之外另有一位正偏财或正偏印时，不把合去一位说成全去。
+  // 正偏同类能否接替原职，由合后的明干与根气另核。
+  const left = state?.after?.of(role) || [];
+  const savingSeal = role === '财' && ['yin_cai','yin_sha','yin_sha_shishang'].includes(id);
+  const losingOnly = role === '财' && ['shang_shengcai','shi_shengcai','shi_yin_cai','lujie_cai_shishang',
+    'yin_use_cai','cai_plain','lujie_cai'].includes(id) ||
+    role === '印' && ['guan_shang_yin','sha_yinhua','shang_peiyin','cai_peiyin','shi_shaying',
+      'shang_shaying','yin_guan_shishang'].includes(id) && GROUP[god] !== '伤';
+  if (left.length && (savingSeal || losingOnly)) {
+    const reason = savingSeal ? '只合住这一位财，尚有明财，不能径取合财存印' :
+      '另见' + left.map(s => s.label + s.gan + s.god).join('、') + '，不能只凭这一合断原有作用尽失';
+    return { ...undecided('干合', subject + '，' + reason, '论十干合而不合'), paired: true };
+  }
   const sign = (tone, why, chapter) => conclusion(tone, subject + '，' + why, chapter);
   if (role === '官' && ['guan_caiyin','guan_cai','guan_yin','guan_plain','guan_shang_yin','guan_shang',
     'lujie_guan_yin','lujie_guan_cai','lujie_guan','yin_guan','yin_guan_shishang','ren_guan'].includes(id)) {
@@ -114,7 +127,8 @@ function meeting(r, gan, god, parent) {
     }
   }
   if ('食伤'.includes(role) && only('食伤')) {
-    if (['lujie_shishang', 'lujie_cai_shishang', 'yin_shishang'].includes(id) &&
+    if ((['lujie_shishang', 'lujie_cai_shishang'].includes(id) ||
+        id === 'yin_shishang' && r.strength.verdict === '偏强') &&
         '印官'.includes(GROUP[god]) && !has('官杀')) {
       return hurt('唯一能泄秀或化劫的食伤受合');
     }
@@ -684,7 +698,8 @@ function directSupport(pillars, r, gan, zhi) {
 // 大运合住原干后，按留下的明干再辨相神。若来年涉及同一合，先核争合，
 // 不提前删除任何参与者。月令本身、原局的成败及年月时位置始终不改写。
 function remainingView(pillars, r, parent, state) {
-  if (!parent?.held?.length || state.contested || r.contextBranch || parent.judgment.pending) return r;
+  if (!parent?.held?.length || state.contested || r.contextBranch ||
+      parent.judgment.pending && !parent.judgment.paired) return r;
   const stems = state.before.stems;
   if (stems.length === r.evidence.stems.length) return r;
   const view = { ...r, evidence: { ...r.evidence, stems } };
@@ -706,8 +721,8 @@ function judgePeriod(pillars, natal, layer, profile, parent, scenario = '') {
   const match = stemSignal(r, god, profile) || relativeSignal(r, god, profile) ||
     balanceSignal(r, state, profile, balance);
   const simulatePair = ['bound','free'].includes(scenario);
-  const joins = simulatePair ? null : meeting(r, gan, god, parent);
-  const order = simulatePair ? null : orderedEffect(natal, gan, god, parent, profile);
+  const joins = simulatePair ? null : meeting(r, gan, god, parent, state);
+  const order = simulatePair ? null : orderedEffect(natal, state, parent, profile);
   if (order?.replaces && parent.groups.some(g => g.kind === '三合' && g.branches.includes(month))) {
     return undecided('运变', '大运已会动月令，本年虽见' + prefix + '，仍需先辨成格变格', '论行运成格变格');
   }
@@ -715,7 +730,7 @@ function judgePeriod(pillars, natal, layer, profile, parent, scenario = '') {
     duringLuck(pillars, r, parent, gan, god, profile);
   const contact = joins || revised || order;
   const binding = contact?.pending && (roleAfterBinding(r, state, profile) || bindingChange(r, state, profile) ||
-    bindingDuty(r, state, profile));
+    bindingDuty(r, state, profile) || soleDuty(r, state, profile));
   const lostFood = r.subPattern.id === 'shi_xiao' &&
     r.evidence.stems.some(s => s.god === '食神' && unavailable(r, s)) &&
     !state.before.has('食') && (god === '偏印' || GROUP[god] === '财');
@@ -843,7 +858,7 @@ function judgePeriod(pillars, natal, layer, profile, parent, scenario = '') {
       '”取运，' + (incomplete ? '还缺能分辨轻重或制护的条件' : '本站还没有能判明这组干支方向的规则'), r.subPattern.chapter);
   }
   // 如果争合牵涉所用之官或关键相神，别处得根或解冲不能独自证明这条配合仍然成立。
-  const uncertain = lostFood && !contact ||
+  const uncertain = stem?.paired || lostFood && !contact ||
     stem?.pending === '岁运合' && (state.priorSupported || state.priorHarmful) ||
     joins?.pending && stem?.pending && r.evidence.stems.some(s => s.gan === HE[gan] &&
     (s.god === r.usefulGod || s.god === '正官' || r.phaseGod.candidates.some(c => c.index === s.index)));
@@ -867,7 +882,10 @@ function judgePeriod(pillars, natal, layer, profile, parent, scenario = '') {
       .map(s => s.label + s.gan + s.god).join('、') + '，按余下明干复核“' + r.subPattern.label + '”。'] : notes,
     chapters: [...new Set(facts.flatMap(f => f.chapters))],
     effects: recordEffects(facts),
-    held: state.target && state.after && !stem?.pending ? [state.target.index] : [],
+    // 单合已定但有同职者在，分开记录「哪一位受合」与「这一步运的得失」。
+    // 再遇同一对干时 stemTransition 仍会先查争合。
+    paired: stem?.paired,
+    held: !simulatePair && state.target && state.after && (!stem?.pending || stem.paired) ? [state.target.index] : [],
     replaces: facts.flatMap(f => f.replaces || []),
     pending: tone === OPEN ? stem?.pending : undefined
   };
@@ -895,21 +913,37 @@ function checkedPeriod(pillars, r, layer, profile, parent) {
   if (layer.label !== '流年' || r.reversals.length || r.phaseGod.warnings.length ||
       parent?.held?.length || parent?.judgment.pending || layer.groups.length) return main;
   const state = stemTransition(r, layer, parent);
-  const target = state.target;
-  if (!target || !state.after || target.index === 4 || r.contextBranch ||
-      target.god === r.usefulGod || r.phaseGod.candidates.some(c => c.index === target.index)) return main;
-  const stems = r.evidence.stems.filter(s => s.index !== target.index);
-  const view = { ...r, evidence: { ...r.evidence, stems } };
-  view.subPattern = detectSubPattern(view);
-  if (!view.subPattern || view.subPattern.id !== r.subPattern.id) return main;
-  view.phaseGod = analyzePhaseGod(view, pillars.map(p => p.zhi));
-  const residual = rootProfile(pillars, parent?.ganZhi[1], state.priorFree ? state.prior.gan : null, [target.index]);
-  const bound = judgePeriod(pillars, view, layer, residual, parent, 'bound');
-  if (unresolved(bound.tone)) return main;
+  // 两位同字都可能受合时，不指定其中一位。分别假定只牵住各一位，
+  // 以及去留未能落实。若无独立于这几位的相同证据，仍按争合待核。
+  const { contacts, rivals, before } = state;
+  if (!contacts.length || rivals.length || r.contextBranch ||
+      contacts.some(t => t.index === 4 || !before.stems.includes(t) || t.god === r.usefulGod ||
+        r.phaseGod.candidates.some(c => c.index === t.index))) return main;
+  const paths = [];
+  for (const target of contacts) {
+    const stems = r.evidence.stems.filter(s => s.index !== target.index);
+    const view = { ...r, evidence: { ...r.evidence, stems } };
+    view.subPattern = detectSubPattern(view);
+    if (view.subPattern?.id !== r.subPattern.id) return main;
+    view.phaseGod = analyzePhaseGod(view, pillars.map(p => p.zhi));
+    if (view.phaseGod.warnings.length) return main;
+    const residual = rootProfile(pillars, parent?.ganZhi[1], state.priorFree ? state.prior.gan : null, [target.index]);
+    const bound = judgePeriod(pillars, view, layer, residual, parent, 'bound');
+    if (unresolved(bound.tone)) return main;
+    paths.push({ label: contacts.length === 1 ? '若两干受合' : '若只合住' + target.label + target.gan, result: bound });
+  }
   const free = judgePeriod(pillars, r, layer, profile, parent, 'free');
-  const name = state.incoming.gan + '与' + target.label + target.gan;
-  return commonJudgment([{ label: '若两干受合', result: bound }, { label: '若仍能各自作用', result: free }],
-    name + '去留未明，分开核对', '论十干合而不合') || main;
+  paths.push({ label: '若仍能各自作用', result: free });
+  const name = state.incoming.gan + '与' + contacts.map(t => t.label + t.gan).join('、');
+  const agreement = commonJudgment(paths, name + '去留未明，分开核对', '论十干合而不合');
+  if (!agreement) return main;
+  if (contacts.length > 1) {
+    const independent = paths[0].result.effects.filter(e => e.source !== 'stem' &&
+      paths.every(p => p.result.effects?.some(x => x.source === e.source && x.reason === e.reason && x.tone === e.tone)));
+    if (combine(independent.map(e => e.tone)) !== agreement.tone) return main;
+    agreement.effects = independent;
+  }
+  return agreement;
 }
 
 function byOptions(pillars, r, layer, profile, parent) {
@@ -957,6 +991,10 @@ function byOptions(pillars, r, layer, profile, parent) {
         '取' + gods[i] + '则' + x.tone).join('，') + '。原局主次未定', chapter);
     row.chapters = [...new Set([chapter, ...results.flatMap(x => x.chapters)])];
     row.effects = results.length === 1 ? results[0].effects : [];
+    if (results.length === 1 && results[0].paired) {
+      row.paired = true;
+      row.held = results[0].held;
+    }
     if (relation) row.reason = '先核' + relation + '，' + row.reason;
     row.evidence = results.length === 1 ? results[0].evidence : results.flatMap((x, i) =>
       ['取' + gods[i] + '时，' + x.reason + '。', ...(x.evidence || [])]);
@@ -978,6 +1016,15 @@ export function periodVerdict(pillars, r, layer, profile, parent = null) {
   if (!layer || layer.ganZhi === '童限') return null;
   const judge = r.usefulGod && r.subPattern ? checkedPeriod : byOptions;
   const result = judge(pillars, r, layer, profile, parent);
+  // 分支试算结束后只说明一次实际干位，避免把假设中的去留写成既成事实。
+  if (['干合','岁运合'].includes(result.pending) ||
+      !result.pending && (result.held?.length || result.replaces?.includes('stem'))) {
+    const info = bindingEvidence(r, stemTransition(r, layer, parent), result.pending);
+    if (info) {
+      result.binding = info;
+      result.evidence = [...(result.evidence || []), info.detail];
+    }
+  }
   const effects = result.effects || (result.pending ? [] : recordEffects([{ source: 'stem', ...result }]));
   return { ...result, effects, reason: result.reason + '。' };
 }

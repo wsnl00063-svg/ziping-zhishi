@@ -192,6 +192,141 @@ test('印用官带伤食，印重未证不等于印轻。另有官根时须保�
   assert.match(stemSignal(r, '偏财', light).reason, /印轻逢财/);
 });
 
+test('正偏财均透，合去一位不作财尽。运年先后合到不同原干才可查存印', () => {
+  const p = '丙午 丁酉 壬午 癸卯';
+  const one = report(p, '童限 辛未');
+  assert.equal(one.pending, '干合');
+  assert.deepEqual(one.rows.at(-1).held, [0]);
+  assert.match(one.basis, /年干丙偏财.*月干丁正财/);
+  assert.match(forecastText(one), /只合住这一位财/);
+  const both = report(p, '辛卯 壬寅');
+  assert.deepEqual(both.rows[1].held, [0]);
+  assert.equal(both.rows[1].pending, '干合');
+  assert.deepEqual(both.rows[2].held, [1]);
+  assert.match(both.rows[2].reason, /合财可存印/);
+  assert.match(both.rows[2].evidence.join(''), /牵住年干丙偏财/);
+  assert.equal(both.tone, '偏吉');
+  assert.deepEqual(report(p, '童限 辛未'), one);
+});
+
+test('岁运重见同一个合主不能重复取清，岁运与原局三方相合不单取其中两位', () => {
+  const p = '壬戌 癸卯 壬辰 辛亥';
+  const first = last(p, '童限 丁卯');
+  assert.equal(first.tone, '偏吉');
+  assert.match(first.reason, /来财本能损印/);
+  for (const [steps, kind] of [['丁卯 丁卯','岁运同字'], ['丁卯 壬子','运干另合']]) {
+    const row = last(p, steps);
+    assert.equal(row.tone, '条件不足');
+    assert.equal(row.binding.kind, kind);
+    assert.deepEqual(row.held, []);
+    assert.deepEqual(row.replaces, []);
+  }
+});
+
+test('合去运官只解新增的混杀，运支冲月仍在时留作并见，另有解冲再消去', () => {
+  const p = '庚戌 辛巳 庚子 乙酉';
+  const f = report(p, '丁亥 壬子');
+  assert.equal(f.tone, '吉凶并见');
+  assert.equal(f.rows[2].binding.kind, '岁运单合');
+  assert.match(f.rows[2].reason, /运官受合.*原杀/);
+  assert.deepEqual(f.rows[2].replaces, ['stem']);
+  assert.equal(report(p, '丁卯 壬子').tone, '偏吉');
+  const saved = report(p, '丁亥 壬寅');
+  assert.equal(saved.tone, '偏吉');
+  assert.deepEqual(saved.rows[2].replaces, ['stem', 'month']);
+});
+
+test('运支另有作用不能倒推合去运干必凶，岁运单合说明进入复制文本', () => {
+  const f = report('庚辰 己卯 乙丑 甲申', '壬午 丁巳');
+  assert.equal(f.pending, '岁运合');
+  assert.match(f.basis, /岁运单独相合/);
+  assert.match(forecastText(f), /大运干壬正印与流年干丁食神/);
+  assert.deepEqual(f.rows.at(-1).replaces, []);
+});
+
+test('原局、岁运争合分列实际干位，未指认合主时不能撤销先前的作用', () => {
+  for (const [birth, steps, kind, proof] of [
+    ['甲子 丁酉 甲辰 丁未', '童限 壬寅', '原局多位', /月干丁伤官、时干丁伤官/],
+    ['壬申 甲辰 丁卯 丙午', '壬寅 丁亥', '原运同字', /年干壬正官、大运干壬正官/],
+    ['庚午 乙酉 甲子 甲亥', '童限 乙亥', '原干另合', /月干乙劫财、流年干乙劫财/],
+    ['庚戌 辛巳 庚子 乙酉', '童限 庚戌', '同字争合', /年干庚比肩、流年干庚比肩/]
+  ]) {
+    const f = report(birth, steps);
+    const row = f.rows.at(-1);
+    assert.equal(f.pending, '干合');
+    assert.equal(row.binding.kind, kind);
+    assert.ok(f.basis.includes(row.binding.summary));
+    assert.match(row.binding.detail, proof);
+    assert.ok(forecastText(f).includes(row.binding.detail));
+    assert.deepEqual(row.held, []);
+    assert.deepEqual(row.replaces, []);
+  }
+});
+
+test('争合三路都有独立支根才取共同方向，不指定合掉哪一个七杀', () => {
+  const p = '己未 癸酉 丁亥 癸卯';
+  const f = report(p, '庚辰 戊辰');
+  const row = f.rows.at(-1);
+  assert.equal(f.tone, '偏吉');
+  assert.deepEqual(row.held, []);
+  assert.deepEqual(row.evidence.map(e => e.split('，')[0]), ['若只合住月干癸','若只合住时干癸','若仍能各自作用']);
+  assert.ok(row.evidence.every(line => line.includes('辰为年干己添本气根')));
+  assert.deepEqual(row.effects.map(e => e.source), ['branch']);
+  assert.equal(report(p, '庚辰 戊子').pending, '干合');
+});
+
+test('独食制杀和唯一护官之印各有实职，重见争合时不重复取失用', () => {
+  for (const [birth, year, proof] of [
+    ['甲戌 辛未 乙丑 丁丑', '壬午', /独食制杀.*杀仍在/],
+    ['丙辰 庚子 己亥 甲戌', '辛酉', /制伤护官之印受合/]
+  ]) {
+    const single = last(birth, '童限 ' + year);
+    assert.equal(single.tone, '偏凶');
+    assert.ok(single.chapters.includes('论相神紧要'));
+    assert.match(single.reason, proof);
+    assert.equal(last(birth, year + ' ' + year).pending, '干合');
+  }
+});
+
+test('禄劫身强用食伤，来官被比肩合与两官争合分开，不能把相合一律当利', () => {
+  const p = '癸亥 乙丑 癸卯 壬戌';
+  const free = last(p, '甲子 戊辰');
+  assert.match(free.reason, /比肩合官后食伤仍能泄秀/);
+  assert.equal(free.tone, '偏吉');
+  assert.ok(free.chapters.includes('论建禄月劫取运'));
+  assert.equal(last(p, '戊午 戊辰').pending, '干合');
+  assert.equal(last('己酉 丁丑 丙申 庚寅', '丙子 甲寅').pending, '干合');
+});
+
+test('财枭五合须分清先有何用，不能一边合住偏印一边又让它自由夺食', () => {
+  const p = '丙子 甲午 乙未 甲申';
+  const loss = last(p, '戊辰 癸酉');
+  assert.equal(loss.tone, '偏凶');
+  assert.match(loss.reason, /所用之财只有一位/);
+  assert.doesNotMatch(loss.reason, /后枭夺食/);
+  const rescue = last(p, '癸酉 戊辰');
+  assert.equal(rescue.tone, '偏吉');
+  assert.match(rescue.reason, /牵制夺食的偏印/);
+  assert.deepEqual(rescue.replaces, ['stem']);
+});
+
+test('运中冲合未清时，岁运相合不能先撤掉尚待辨别的运干', () => {
+  for (const [birth, steps] of [
+    ['甲子 辛未 辛亥 乙未', '丁丑 壬戌'],
+    ['甲申 己巳 癸巳 甲寅', '乙亥 庚寅'],
+    ['壬戌 癸丑 辛丑 癸巳', '己未 甲子'],
+    ['丙子 甲午 乙未 甲申', '戊子 癸酉']
+  ]) {
+    const f = report(birth, steps);
+    assert.equal(f.rows[1].pending, '冲合');
+    assert.equal(f.pending, '岁运合');
+    assert.equal(f.rows[2].binding.kind, '运干待核');
+    assert.deepEqual(f.rows[2].replaces, []);
+    assert.deepEqual(f.rows[2].held, []);
+    assert.match(f.basis, /不能先撤去运干/);
+  }
+});
+
 test('第三组固定种子、按月分层，覆盖闰日且与旧样本出生年份隔离', () => {
   const group = [...independentSample()];
   assert.equal(group.length, 360);

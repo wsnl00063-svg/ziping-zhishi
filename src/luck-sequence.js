@@ -9,8 +9,9 @@ export const unresolved = tone => tone === OPEN || tone === SILENT;
 
 // 岁运先后加入，不虚设为相邻柱位。只有制护同一对象才替代运干的作用。
 // 运支、根气及月冲独立保留。岁运相合时不能再按两干各自自由作用取喜忌。
-export function orderedEffect(r, gan, god, parent, profile) {
+export function orderedEffect(r, state, parent, profile) {
   if (!parent) return null;
+  const { gan, god } = state.incoming;
   const prior = parent.ganZhi[0];
   const former = tenGod(r.strength.day, prior);
   const from = GROUP[former];
@@ -25,6 +26,7 @@ export function orderedEffect(r, gan, god, parent, profile) {
   if (stems.some(s => [HE[prior], HE[gan]].includes(s.gan))) {
     return joins ? pending('岁运相合又牵涉原局，不能单取一对') : null;
   }
+  if (joins && !state.after) return pending('运中配合未清，岁运相合不能直接撤去运干作用');
   if (from === to || has(from)) return joins ? pending('岁运相合而原局同类重见，去留待核') : null;
   if (r.combines.some(p => ['adjacent','spaced'].includes(p.type) &&
       stems.some(s => p.indices.includes(s.index) && s.god === r.usefulGod))) {
@@ -71,7 +73,8 @@ export function orderedEffect(r, gan, god, parent, profile) {
     if (from === '财' && joins) return save('合财存印，运财不再克印');
     if (from === '财' && to === '劫') return save('劫财制运财，保护原印');
   }
-  if (id === 'shi_plain' && !has('印财杀')) {
+  // 财枭相合时先按实际合去的职分核对，不能在同一条判断里又让枭自由夺食。
+  if (id === 'shi_plain' && !joins && !has('印财杀')) {
     if (former === '偏印' && to === '财') return sequence(GOOD, '后财制枭护食');
     if (from === '财' && god === '偏印') return sequence(BAD, '后枭夺食，生财受阻');
   }
