@@ -20,17 +20,20 @@ function groupOfGod(god) {
 }
 
 // 一、《论十干合而不合》：区分本身之合、紧贴、隔位受间、年时遥隔与多干争合
-export function analyzeStemCombines(input) {
+export function analyzeStemCombines(input, active = null) {
   const pillars = knownPillars(input);
+  const enabled = i => !active || i === 2 || active.has(i);
   const items = [];
   const counts = new Map();
   pillars.forEach((p, idx) => {
+    if (!enabled(idx)) return;
     const partner = HE[p.gan];
     const matches = [];
     pillars.forEach((other, j) => {
+      if (!enabled(j)) return;
       // 年月两干先合，乙日见年庚月乙、丁日见年丁月壬同理。
       // 日主自身的合仍展示，不能把日主再算作争合的第三干。
-      if (j === 2 && idx < 2 && pillars[1 - idx].gan === partner) return;
+      if (j === 2 && idx < 2 && enabled(1 - idx) && pillars[1 - idx].gan === partner) return;
       if (j !== idx && other.gan === partner) matches.push(j);
     });
     if (matches.length > 1) counts.set(idx, matches);
@@ -38,6 +41,7 @@ export function analyzeStemCombines(input) {
 
   for (let i = 0; i < pillars.length; i++) {
     for (let j = i + 1; j < pillars.length; j++) {
+      if (!enabled(i) || !enabled(j)) continue;
       const a = pillars[i].gan;
       const b = pillars[j].gan;
       if (HE[a] !== b) continue;
@@ -50,9 +54,10 @@ export function analyzeStemCombines(input) {
       const dist = j - i;
       const between = [];
       for (let k = i + 1; k < j; k++) {
+        if (!enabled(k)) continue;
         // 《论相神紧要》甲用酉官，丁伤、癸印、戊财，癸被戊合。
         // 不以甲日自身克戊否定该例，也不把年时遥隔当紧贴。
-        if (k === 2 && i === 1 && pillars[2].gan === '甲' && pillars[1].zhi === '酉' &&
+        if (k === 2 && i === 1 && enabled(0) && pillars[2].gan === '甲' && pillars[1].zhi === '酉' &&
             pillars[0].gan === '丁' && a === '癸' && b === '戊') continue;
         const mid = pillars[k].gan;
         if (KE[element(mid)] === element(a) || KE[element(mid)] === element(b)) {

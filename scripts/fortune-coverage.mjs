@@ -36,6 +36,20 @@ function summarize(sample, expected) {
         }
         for (const item of report.rows.slice(1)) {
           assert(Array.isArray(item.effects));
+          const review = item.review;
+          if (review) {
+            assert(review.paths.length && review.before.pattern && review.free.pattern);
+            for (const path of review.paths) {
+              const positions = path.after.visible.map(s => s.slice(0, 2));
+              assert.equal(new Set(positions).size, positions.length);
+              assert(path.after.pattern && path.after.status && path.after.strength && path.change);
+            }
+            if (review.paths.length > 1) assert(!item.held?.length);
+            if (review.restored) {
+              assert(item.replaces.includes('stem'));
+              assert(review.paths.every(p => p.change.gained.includes(review.restored)));
+            }
+          }
           if (item.binding) {
             assert(item.evidence.includes(item.binding.detail));
             if (item === row && item.pending) assert(report.basis.includes(item.binding.summary));

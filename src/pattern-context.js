@@ -51,7 +51,7 @@ export function luJieChoice(stems, combines) {
 
 // 这里处理仅靠「透出哪一干」无法定主次的情况。标记取用方向，不据此断合化。
 export function contextualPattern({ strength, stems, branches, qi, direct, meet, store, conflict }) {
-  if (branches.length !== 4 || conflict) return null;
+  if (branches.length < 4 || conflict) return null;
   const { day, self, factors, verdict } = strength;
   const main = qi[0];
   const of = (...names) => stems.filter(s => names.includes(s.god));
@@ -80,7 +80,7 @@ export function contextualPattern({ strength, stems, branches, qi, direct, meet,
       seal.length === 2 && wealth.length === 1) {
     const bound = seal.filter(s => HE[s.gan] === wealth[0].gan);
     const free = seal.find(s => HE[s.gan] !== wealth[0].gan);
-    if (bound.length === 1 && Math.abs(bound[0].index - wealth[0].index) === 1 &&
+    if (bound.length === 1 && bound[0].index < 4 && wealth[0].index < 4 && Math.abs(bound[0].index - wealth[0].index) === 1 &&
         free && rooted(free)) {
       return result(main, 'guan_yin', '正官佩印', '论正官取运',
         branches[1] + '月先看正官。' + bound[0].gan + '与' + wealth[0].gan + '相合，另有' +
@@ -106,7 +106,7 @@ export function contextualPattern({ strength, stems, branches, qi, direct, meet,
   }
 
   if (main.god === '七杀' && officer.length === 1 && hurt.length === 1 &&
-      Math.abs(hurt[0].index - officer[0].index) === 1 && !wealth.length && !seal.length &&
+      hurt[0].index < 4 && officer[0].index < 4 && Math.abs(hurt[0].index - officer[0].index) === 1 && !wealth.length && !seal.length &&
       direct.every(i => ['七杀', '比肩', '劫财'].includes(i.god))) {
     return result(main, 'sha_quguan', '七杀见官，伤官制官', '论偏官取运',
       '月令以七杀为主，' + hurt[0].gan + '伤官能制' + officer[0].gan +

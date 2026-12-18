@@ -22,11 +22,11 @@ function completed(previous, zhi) {
   return completeGroups([...before, zhi]).filter((group) => group.branches.includes(zhi));
 }
 
-export function natalEvidence(input) {
+export function natalEvidence(input, visible = null) {
   const pillars = knownPillars(input);
   const day = pillars[2].gan;
   const month = pillars[1].zhi;
-  const stems = pillars.flatMap(({ gan }, i) => i === 2 ? [] : [{
+  const stems = visible ?? pillars.flatMap(({ gan }, i) => i === 2 ? [] : [{
     gan, index: i, god: tenGod(day, gan), label: NATAL[i][0] + '干'
   }]);
   const same = pillars.flatMap(({ zhi }, i) => {
@@ -35,8 +35,8 @@ export function natalEvidence(input) {
   });
   const shallow = pillars.flatMap(({ zhi }, i) => rootKind(day, zhi) === '阴长生浅根'
     ? [NATAL[i][0] + '支' + zhi + '为阴长生浅根'] : []);
-  const visible = hideOf(month).filter((gan) => stems.some((s) => s.gan === gan));
-  const reveals = visible.length ? visible.map((gan) =>
+  const revealed = hideOf(month).filter((gan) => stems.some((s) => s.gan === gan));
+  const reveals = revealed.length ? revealed.map((gan) =>
     gan + '透于' + stems.filter((s) => s.gan === gan).map((s) => s.label).join('、')
   ).join('，') : month + '中藏干均未同字透出';
   return {

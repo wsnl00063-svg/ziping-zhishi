@@ -84,19 +84,21 @@ export function natalConflict(branches, usefulGod, stems) {
   return { ...clash, type: impact.type, text: branches[1] + CLASH[branches[1]] + '相冲，' + impact.text + '。' };
 }
 
-export function assessStrength(input) {
+export function assessStrength(input, visible = null, addedBranches = []) {
   const pillars = knownPillars(input);
   const day = pillars[2].gan;
   const self = element(day);
-  const branches = pillars.map(p => p.zhi);
+  const branches = pillars.map(p => p.zhi).concat(addedBranches);
   const main = branches.map(b => hideOf(b)[0]);
   const month = branches[1];
   const monthGod = tenGod(day, main[1]);
-  const stems = pillars.filter((_, i) => i !== 2).map(p => tenGod(day, p.gan));
+  const shown = visible ?? pillars.flatMap((p, i) => i === 2 ? [] : [{ gan: p.gan, label: LABEL[i] + '干' }]);
+  const stems = shown.map(p => tenGod(day, p.gan));
   const places = branches.flatMap((branch, i) => {
     const kind = rootKind(day, branch);
     if (!kind) return [];
-    return [{ branch, position: LABEL[i] + '支', kind, deep: kind === '本气' || kind === '长生',
+    return [{ branch, position: (LABEL[i] || (i === 5 ? '流年' : addedBranches.length === 2 ? '大运' : '岁运')) + '支',
+      kind, deep: kind === '本气' || kind === '长生',
       clash: branches.includes(CLASH[branch]) }];
   });
   const deep = places.filter(p => p.deep && !p.clash);
@@ -105,7 +107,7 @@ export function assessStrength(input) {
   const sealRoots = stable.filter(b => hideOf(b).some(g => seal(tenGod(day, g))));
   const sealBase = stable.filter(b => seal(tenGod(day, hideOf(b)[0])));
   const support = sealBase.length > 0 || (stems.some(seal) && sealRoots.length > 0);
-  const exposedSeal = pillars.filter((p, i) => i !== 2 && seal(tenGod(day, p.gan)));
+  const exposedSeal = shown.filter(p => seal(tenGod(day, p.gan)));
   const pressure = g => officer(g) || wealth(g) || output(g);
   const pressureBranches = stable.filter(b => pressure(tenGod(day, hideOf(b)[0])));
   const pressureCount = stems.filter(pressure).length;
@@ -123,7 +125,7 @@ export function assessStrength(input) {
   const inSeason = peer(monthGod);
   const hiddenSource = branches.filter(b => hideOf(b).slice(1).some(g => seal(tenGod(day, g))));
   const seasonText = month + '月以' + main[1] + element(main[1]) + '为主';
-  const visibleSupport = pillars.flatMap((p, i) => i !== 2 && peer(tenGod(day, p.gan)) ? [LABEL[i] + '干' + p.gan] : []);
+  const visibleSupport = shown.filter(p => peer(tenGod(day, p.gan))).map(p => p.label + p.gan);
   const rootText = places.length ? places.map(p =>
     p.position + p.branch + '（' + p.kind + (p.clash ? '、受冲' : '') + '）').join('、')
     : (pillars.length === 4 ? '四支' : '已知三支') + '都不藏' + self;

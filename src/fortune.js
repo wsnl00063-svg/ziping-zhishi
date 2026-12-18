@@ -202,6 +202,7 @@ export function forecastText(report) {
     ...report.rows.flatMap(row => [
       '〔' + row.tone + '〕' + row.title + '　' + row.reason,
       ...(row.evidence || []),
+      ...(row.review?.evidence || []),
       '依据　' + row.chapters.map(name => '《' + name + '》').join('、')
     ]), FORTUNE_NOTE].join('\n');
 }

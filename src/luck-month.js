@@ -12,7 +12,7 @@ export function monthOptions(pillars, r, parent, layer) {
   const hidden = hideOf(month);
   const exposed = r.evidence.stems;
   const active = new Set(hidden.filter(g => exposed.some(s => s.gan === g)));
-  const periods = [parent, layer].filter(Boolean).map(l => l.ganZhi[0]);
+  const periods = [parent?.held?.length ? null : parent, layer].filter(Boolean).map(l => l.ganZhi[0]);
   let chapter = '论用神纯杂';
   let source = '月令所见的';
   if (r.pattern === '杂气月') {

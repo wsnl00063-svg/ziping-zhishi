@@ -99,7 +99,8 @@ export function analyzeReversal(input, reading) {
   // 【因成得败 3】官逢伤透印本已成救应，却又见财星紧贴克印或他干合伤印星
   if (kind === '正官' && hurtStems.length && sealStems.length) {
     const sealBound = reading.phaseGod.candidates.some(c => RESOURCE.includes(c.god) && c.boundBy.length);
-    const wealthAdjacent = wealthStems.length && !apart(wealthStems, sealStems);
+    const wealthAdjacent = wealthStems.some(w => w.index < 4 &&
+      sealStems.some(s => s.index < 4 && Math.abs(w.index - s.index) === 1));
     if (wealthAdjacent || sealBound) {
       items.push({
         type: 'cheng_to_bai',
@@ -112,10 +113,8 @@ export function analyzeReversal(input, reading) {
   // 【因败得成 1】原著例：官印逢伤本败，年时两隔而中阻印星，伤不越印克官反泄秀（如辛生戊戌，年丙时壬）
   if ((kind === '正官' || RESOURCE.includes(kind)) && officerStems.length && hurtStems.length && sealStems.length) {
     const monthStem = stems.find((s) => s.index === 1);
-    const endsMatch = (
-      (pillars[0].gan && tenGod(dayGan, pillars[0].gan) === '正官' && tenGod(dayGan, pillars[3].gan) === '伤官')
-      || (pillars[0].gan && tenGod(dayGan, pillars[0].gan) === '伤官' && tenGod(dayGan, pillars[3].gan) === '正官')
-    );
+    const endsMatch = officerStems.some(o => hurtStems.some(h => Math.abs(o.index - h.index) === 3 &&
+      o.index < 4 && h.index < 4));
     if (endsMatch && monthStem && RESOURCE.includes(monthStem.god)) {
       items.push({
         type: 'bai_to_cheng',

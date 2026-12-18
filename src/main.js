@@ -936,6 +936,7 @@ function forecastPanel(chart, layers, dayun, year) {
         h('dd', {}, [
           h('strong', {}, row.tone + '　'), row.reason,
           ...(row.evidence || []).map(line => h('div', { class: 'forecast-source' }, line)),
+          ...(row.review?.evidence || []).map(line => h('div', { class: 'forecast-source' }, line)),
           h('div', { class: 'forecast-source' }, row.chapters.map(chapter =>
             h('a', { href: chapterUrl({ chapter }), target: '_blank', rel: 'noopener noreferrer' }, '《' + chapter + '》')
           ))

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
+import { writeFileSync } from 'node:fs';
 import { originalSample, secondSample, independentSample, validationSample } from './fortune-samples.mjs';
 import { buildChart } from '../src/chart.js';
 import { annualForecast } from '../src/fortune.js';
@@ -10,8 +11,12 @@ import { bindingType, stemTransition } from '../src/luck-state.js';
 
 const historical = process.argv.includes('--historical');
 const bindings = process.argv.includes('--bindings');
-assert(!(bindings && historical), '请分别运行 --bindings 和 --historical');
-const base = bindings ? '7c7593cbd18396a1437bf8c36cc7abd231a8698b' :
+const rejudge = process.argv.includes('--rejudge');
+const detail = process.argv.find(s => s.startsWith('--csv='))?.slice(6);
+assert([bindings, historical, rejudge].filter(Boolean).length <= 1, '请每次选择一个对照版本');
+assert(!detail || bindings, '明细固定追踪最初的干合待核样本，请用 --bindings --csv=文件名');
+const base = rejudge ? 'f00fc106a223207ecf35e0c4844d2990e025a08b' :
+  bindings ? '7c7593cbd18396a1437bf8c36cc7abd231a8698b' :
   historical ? 'd299a4553f9d4eec989c3a556cfce2e0246d800d' : '7ca49247943374ff914abcd52cb5638167fe6a37';
 const root = new URL('../src/', import.meta.url).href;
 const hooks = registerHooks({
@@ -44,6 +49,32 @@ const directional = t => single(t) || t === '吉凶并见';
 const pendingBinding = f => ['干合','岁运合'].includes(f.pending);
 const bindingAudit = () => ({ 旧版待核: {}, 复核结果: {}, 新增待核: {}, 本版待核: {} });
 const originalBindings = bindingAudit();
+const reviewed = new Set();
+const cases = [['组别','四柱','大运','年份','流年','原待核原因','干合关系','合前取格与成败','假设来干独立','各留法重判',
+  '结论','未定原因','合后复核结果','依据与保留条件','原著篇目']];
+const reviewCounts = {};
+const compact = d => [d.pattern, d.use || '取用待核', d.branch, d.status, d.strength,
+  '明干 ' + (d.visible.join('、') || '无'), '相神候选 ' + (d.helpers.join('、') || '无'),
+  '成救 ' + (d.saves.join('、') || '无'), '破 ' + (d.breaks.join('、') || '无')].filter(Boolean).join(' · ');
+function verifyCase(index, fingerprint, step, year, prior, result) {
+  const key = [fingerprint, step.ganZhi, year.year].join('/');
+  assert(!reviewed.has(key), key);
+  reviewed.add(key);
+  const annual = result.rows.at(-1);
+  const review = annual.review;
+  assert(review?.paths.length && review.before && review.free, key + ' 缺少前后判格');
+  for (const path of review.paths) {
+    assert(path.after.pattern && path.after.status && path.change && path.after.strength, key);
+    assert(!path.after.visible.some(x => x.startsWith('日干')), key);
+  }
+  add(reviewCounts, result.pending ? (annual.pending === '干合' || annual.pending === '岁运合' ?
+    review.outcome : result.pending) : result.tone);
+  if (detail) cases.push([index + 1, fingerprint, step.ganZhi, year.year, year.ganZhi, prior.pending,
+    review.kind, compact(review.before), compact(review.free),
+    review.paths.map(p => (p.pairs.join('、') || '原食已合') + ' → ' + compact(p.after)).join(' | '),
+    result.tone, result.pending || '', review.outcome, [annual.reason, ...(annual.evidence || []), ...review.evidence].join(' '),
+    annual.chapters.join('、')]);
+}
 function trace(audit, prior, result, reading, layers) {
   if (pendingBinding(prior)) {
     const luck = prior.rows.length === 3 ? prior.rows[1] : null;
@@ -84,9 +115,10 @@ for (const [index, inputs] of samples.entries()) {
           [step.detail, year.detail]), year.year);
         const a = prior.tone;
         const b = result.tone;
-        if (bindings) {
+        if (bindings || rejudge) {
           trace(audit, prior, result, r, layers);
           if (index < 2) trace(originalBindings, prior, result, r, layers);
+          if (bindings && index < 2 && pendingBinding(prior)) verifyCase(index, fingerprint, step, year, prior, result);
         }
         add(counts.before, a);
         add(counts.after, b);
@@ -112,11 +144,19 @@ for (const [index, inputs] of samples.entries()) {
     }
   }
   console.log('第' + (index + 1) + '组', counts, change);
-  if (bindings) console.log('干合去留', audit);
+  if (bindings || rejudge) console.log('干合去留', audit);
+}
+if (bindings || rejudge) {
+  assert.equal(Object.values(originalBindings.旧版待核).reduce((a, b) => a + b), bindings ? 11502 : 11393);
+  console.log('原两组干合去留', originalBindings);
 }
 if (bindings) {
-  assert.equal(Object.values(originalBindings.旧版待核).reduce((a, b) => a + b), 11502);
-  console.log('原两组干合去留', originalBindings);
+  assert.equal(reviewed.size, 11502);
+  console.log('原 11,502 个盘年逐一重判', reviewed.size, reviewCounts);
+  if (detail) {
+    const field = x => '"' + String(x).replaceAll('"', '""') + '"';
+    writeFileSync(detail, '\uFEFF' + cases.map(row => row.map(field).join(',')).join('\r\n'), { flag: 'wx' });
+  }
 }
 console.log('原两组合计', transitions);
 if (historical) {
