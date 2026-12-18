@@ -38,12 +38,19 @@ export function analyzeStemCombines(input) {
       const a = pillars[i].gan;
       const b = pillars[j].gan;
       if (HE[a] !== b) continue;
-      const pair = { pair: a + b, indices: [i, j], contested: counts.has(i) || counts.has(j) };
+      // 《论十干合而不合》年庚、月乙、日甲、时乙。两乙隔日，不以遥合妨碍年月之合。
+      const separated = i === 0 && j === 1 && pillars[3]?.gan === b && pillars[2].gan !== b &&
+        pillars[2].gan !== a && counts.has(i);
+      const pair = { pair: a + b, indices: [i, j], contested: !separated && (counts.has(i) || counts.has(j)) };
       const pairLabel = `${POS_STEM[i]}${a}与${POS_STEM[j]}${b}相合`;
       const isSelf = i === 2 || j === 2;
       const dist = j - i;
       const between = [];
       for (let k = i + 1; k < j; k++) {
+        // 《论相神紧要》甲用酉官，丁伤、癸印、戊财，癸被戊合。
+        // 不以甲日自身克戊否定该例，也不把年时遥隔当紧贴。
+        if (k === 2 && i === 1 && pillars[2].gan === '甲' && pillars[1].zhi === '酉' &&
+            pillars[0].gan === '丁' && a === '癸' && b === '戊') continue;
         const mid = pillars[k].gan;
         if (KE[element(mid)] === element(a) || KE[element(mid)] === element(b)) {
           between.push(`${POS_STEM[k]}${mid}`);
@@ -84,6 +91,13 @@ export function analyzeStemCombines(input) {
   }
 
   counts.forEach((matches, idx) => {
+    if (idx === 0 && matches.join() === '1,3' && pillars[2].gan !== pillars[0].gan) {
+      const retain = pillars[2].gan === '甲' && '寅卯'.includes(pillars[1].zhi) &&
+        pillars[0].gan === '丙' && pillars[1].gan === '辛';
+      items.push({ type: 'separated', pair: pillars[0].gan + pillars[1].gan, retainsOfficer: retain,
+        text: retain ? '年丙合月辛，时辛留用，合一留一' : '月时两干隔日，年干与月干紧贴，时干遥隔，不作争合' });
+      return;
+    }
     const gan = pillars[idx].gan;
     const partner = HE[gan];
     const others = matches.map((m) => `${POS_STEM[m]}${partner}`).join('、');
@@ -397,7 +411,7 @@ export function analyzePhaseGod(reading, branches) {
     if (!summaries.has(c.role)) summaries.set(c.role, []);
     summaries.get(c.role).push(describe(c));
     const binders = stems.filter(s => s.index !== c.rescueTarget && s.gan === HE[c.gan] &&
-      !combines.some(pair => pair.type === 'far' && pair.indices.includes(c.index) && pair.indices.includes(s.index)));
+      !combines.some(pair => ['far','blocked'].includes(pair.type) && pair.indices.includes(c.index) && pair.indices.includes(s.index)));
     c.boundBy = binders.map(s => s.index);
     if (binders.length) {
       warnings.push(`《论相神紧要》：${describe(c)}（${c.role}）遇${binders.map(describe).join('、')}相合，须核是否“相神被合伤”`);

@@ -1,8 +1,9 @@
 import { knownPillars } from './branches.js';
 import { GROUP, GOOD, BAD, rootProfile } from './luck-stems.js';
-import { periodVerdict, combine, MIXED, OPEN } from './luck-period.js';
+import { periodVerdict, combine } from './luck-period.js';
+import { MIXED, OPEN, STABLE, unresolved } from './luck-sequence.js';
 
-export const FORTUNE_NOTE = '吉凶按《子平真诠》的格局喜忌推演。流年从立春算起，按取运法类推。现实推测是本站的对照假设，不能可靠预知具体事件。';
+export const FORTUNE_NOTE = '吉凶按《子平真诠》的格局喜忌推演。流年从立春算起，按取运法类推。平稳只指本层有制护，原著未明指已核正文未能定向。现实推测是本站的对照假设，不能可靠预知具体事件。';
 
 function natalVerdict(r) {
   const seq = r.sequence;
@@ -15,6 +16,7 @@ function natalVerdict(r) {
   }
   if (r.conflict) {
     references.add('论刑冲会合解法');
+    if (r.mixedMonth) references.add('论墓库刑冲之说');
     evidence.push(r.conflict.text);
   }
   if (r.reversals.length) {
@@ -27,12 +29,27 @@ function natalVerdict(r) {
   }
   const hurt = r.reversals.some(x => x.type === 'cheng_to_bai');
   const saved = r.reversals.some(x => x.type === 'bai_to_cheng');
-  const opposed = r.conflict || r.phaseGod.warnings.length || hurt;
+  const helper = r.phaseGod.candidates.find(c => c.boundBy.length === 1);
+  if (helper && !saved && r.phaseGod.candidates.length === 1 &&
+      r.combines.some(pair => !pair.contested && ['adjacent','spaced'].includes(pair.type) &&
+        pair.indices.includes(helper.index) && pair.indices.includes(helper.boundBy[0]))) {
+    const other = r.evidence.stems.find(s => s.index === helper.boundBy[0]);
+    if (r.subPattern?.id === 'guan_shang_yin' && GROUP[other.god] === '财') {
+      return describe(BAD, helper.gan + '印被' + other.gan + '财合住，不能再用此印制伤护官。');
+    }
+    if (r.subPattern?.id === 'cai_sha' && helper.god === '食神') {
+      return describe(BAD, helper.gan + '食神被' + other.gan + '合住，制杀生财失去所赖之相。');
+    }
+  }
+  const opposed = (r.conflict && r.conflict.type !== 'earth') || r.phaseGod.warnings.length || hurt;
   if (seq?.direction) {
     const pair = seq.explanation;
     const competing = seq.direction === GOOD ? opposed : saved;
     const more = r.evidence.stems.some(s => s.god === '七杀') && r.pattern === '正官格';
     if (!r.usefulGod) return describe(OPEN, pair + '，单看干位' + seq.direction + '。月令取用未定，不能推及全局。');
+    if (['mixed', 'relief', 'tomb'].includes(r.conflict?.type) || r.phaseGod.warnings.length) {
+      return describe(OPEN, pair + '。另有冲合或相神去留待核，不能只据干位定向。');
+    }
     if (competing || more) return describe(MIXED, pair + '。另有' +
       (more ? '官杀混杂' : r.conflict ? '月令冲合' : saved ? '救应' : '相神或原局受损') + '，两面都要计入。');
     return describe(seq.direction, pair + '。' + (seq.direction === GOOD
@@ -43,6 +60,13 @@ function natalVerdict(r) {
   const exposed = r.evidence.stems;
   const has = kind => exposed.some(s => GROUP[s.god] === kind);
   const branch = r.subPattern?.id;
+  // 《论十干合而不合》特指甲生寅卯、月时两辛而年丙合月辛。
+  // 官有留用只说明这一合无伤，不据此宣称全局成格。
+  const retained = r.combines.find(pair => pair.retainsOfficer);
+  if (retained && r.usefulGod === '正官') {
+    references.add('论十干合而不合');
+    return describe(OPEN, retained.text + '。其余制护条件仍须另查。');
+  }
   const officerHeld = r.usefulGod === '正官' && r.combines.some(pair =>
     ['adjacent', 'spaced'].includes(pair.type) &&
     exposed.some(s => s.god === '正官' && pair.indices.includes(s.index)));
@@ -50,11 +74,16 @@ function natalVerdict(r) {
     references.add('论十干合而不合');
     return describe(OPEN, '所用正官另逢他干相合，能否继续起作用尚不明确。');
   }
+  if (r.conflict?.type === 'water' && !saved && !r.phaseGod.warnings.length) {
+    return describe(BAD, r.conflict.text);
+  }
   if (r.status === '成格' && !opposed && !saved) {
     return describe(GOOD, r.saves.length ? r.saves.join('，') + '。' : r.reasons.at(-1));
   }
-  if (r.status === '有破' && !saved && !r.phaseGod.warnings.length && (!r.conflict || r.conflict.type === 'direct')) {
-    return describe(BAD, r.conflict?.text || (r.breaks.length ? r.breaks.join('，') : r.reasons.at(-1)) + '。');
+  if (r.status === '有破' && !saved && !r.phaseGod.warnings.length &&
+      (!r.conflict || ['direct', 'water', 'earth'].includes(r.conflict.type))) {
+    return describe(BAD, (r.conflict?.type !== 'earth' && r.conflict?.text) ||
+      (r.breaks.length ? r.breaks.join('，') : r.reasons.at(-1)) + '。');
   }
   if (!opposed && !saved && !r.specialPattern) {
     if (r.saves.length && !r.breaks.length && r.status === '未纯') {
@@ -96,9 +125,10 @@ function observation(r, tone) {
   const topic = THEMES[kind] || (kind === '伤' || r.usefulGod === '食伤' ? THEMES.食 :
     r.usefulGod === '财星' ? THEMES.财 : THEMES.官);
   const [name, good, bad] = topic;
-  if (!r.usefulGod) return tone === OPEN ? '取用还未确定，无法从这组条件推出具体事件。'
+  if (tone === STABLE) return '本层有制护，未见明确的新增顺逆，不能据此推断现实中的事情没有变化。';
+  if (!r.usefulGod) return unresolved(tone) ? '取用还未确定，无法从这组条件推出具体事件。'
     : '本层可辨生克方向，尚不能指定某一类现实事件。';
-  if (tone === OPEN) return '对' + name + '缺少可区分顺逆的依据，不作单向预测。';
+  if (unresolved(tone)) return '对' + name + '缺少可区分顺逆的依据，不作单向预测。';
   if (tone === MIXED) return name + '方面可能有反复，同一件事可能先有进展，又遇到延期或调整。';
   return name + '方面，' + (tone === GOOD ? good : bad) + '。';
 }
@@ -107,10 +137,13 @@ const PENDING = {
   无分支: '月令还不能确定取用，这一年也没补足条件。',
   分支未合: '按不同取法核对，尚不能得到一致的年度判断。',
   干合: '今年的天干与原局有合，尚难判明牵住了哪一方。',
+  岁运合: '大运与流年两干相合，去留尚难确定。',
+  轻重: '正文须先分轻重或辨制护，盘中条件还不能确定。',
   会局: '今年补齐了涉及月令的组合，原来的取用可能变化。',
+  运变: '大运已改变月令的配合，须先辨原取用是否仍成立。',
   冲合: '月支受冲，另有会合或重复，影响尚难分清。',
   库冲: '四库相冲，单凭冲动不足以判定这一年的方向。',
-  无条款: '这一年的干支没有补足本格判断喜忌所需的条件。'
+  无条款: '已核正文未能明确这一组合的喜忌，保留判断。'
 };
 
 export function annualForecast(input, r, layers, year) {
@@ -119,21 +152,31 @@ export function annualForecast(input, r, layers, year) {
   const natal = natalVerdict(r);
   const profile = rootProfile(pillars);
   const fortune = periodVerdict(pillars, r, layers[0], profile);
-  const annual = periodVerdict(pillars, r, layers[1], profile, fortune ? layers[0] : null);
-  const tone = annual.tone === OPEN ? OPEN : combine([fortune?.tone, annual.tone]);
+  // 运支可以给原来的根气增减条件。保留原局强弱，不把运干当作出生时已透。
+  const parent = fortune ? layers[0] : null;
+  const yearProfile = parent ? rootProfile(pillars, parent.ganZhi[1]) : profile;
+  const annual = periodVerdict(pillars, r, layers[1], yearProfile, parent);
+  const remaining = !fortune || unresolved(fortune.tone) ? [] :
+    (fortune.effects || [{ tone: fortune.tone }]).filter(e => !annual.replaces?.includes(e.source));
+  const revised = annual.replaces?.length && !annual.pending;
+  const tone = annual.pending || annual.tone === STABLE ? annual.tone :
+    combine([...remaining.map(e => e.tone), annual.tone]);
   const summary = annual.pending ? PENDING[annual.pending]
+    : revised ? '流年改变了' + annual.replaces.map(k => k === 'month' ? '月令冲合' : '运干的制护').join('和') +
+      '，按变化后仍有效的条件判断。' + (tone === MIXED ? '另有未解的相反作用。' : '')
+    : tone === STABLE ? '本年有制护，未见明确的新增顺逆。'
     : annual.conditional ? '原局主次未定，仅就岁运新增的配合判断。'
+    : tone === MIXED ? '有利与不利条件各有依据，未见彼此消解。'
     : !fortune ? '尚未起运，流年直接对照原局。'
-    : tone === MIXED ? '助力与阻力同时出现。'
-    : fortune.tone === OPEN ? '主要依据这年的变化。' : '大运与流年指向一致。';
+    : fortune.tone === tone ? '大运与流年指向一致。' : '主要依据这年的变化。';
   const rows = [
     { title: '原局 · ' + r.pattern, ...natal },
     ...(fortune ? [{ title: '大运 · ' + layers[0].ganZhi, ...fortune }] : []),
     { title: '流年 · ' + layers[1].ganZhi, ...annual }
   ];
-  const outlook = tone === OPEN && fortune && fortune.tone !== OPEN
+  const outlook = unresolved(tone) && fortune && !unresolved(fortune.tone) && fortune.tone !== STABLE
     ? '仅就这步大运看，' + observation(r, fortune.tone)
-    : tone === OPEN && natal.tone !== OPEN ? '仅就原局长期倾向看，' + observation(r, natal.tone)
+    : unresolved(tone) && natal.tone !== OPEN ? '仅就原局长期倾向看，' + observation(r, natal.tone)
     : observation(r, tone);
   return {
     year, heading: year + '年 · ' + layers[1].ganZhi + ' · ' + tone,

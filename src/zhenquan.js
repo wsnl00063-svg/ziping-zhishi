@@ -1,6 +1,6 @@
 import { knownPillars } from './branches.js';
 import { contextualPattern, luJieChoice, storeKill } from './pattern-context.js';
-import { assessStrength, monthConflict, primaryChoice, usePath } from './structure.js';
+import { assessStrength, monthConflict, natalConflict, primaryChoice, usePath } from './structure.js';
 import { detectSubPattern, evaluateLuckMatch } from './subpattern.js';
 import {
   analyzeGodShift,
@@ -165,12 +165,13 @@ function apart(left, right) {
   return nearest >= 2;
 }
 
-function addConflict(branches, notes, breaks) {
-  const conflict = monthConflict(branches);
+function addConflict(branches, notes, breaks, kind, stems) {
+  const conflict = natalConflict(branches, kind, stems);
   if (!conflict) return;
   if (conflict.clues.length) notes.push('提纲遇冲另见' + conflict.clues.join('、'));
   notes.push(conflict.text);
   if (['direct', 'competing'].includes(conflict.type)) breaks.push('提纲被冲');
+  if (conflict.type === 'water') breaks.push('辰中水根受累');
 }
 
 function combinedWith(stems, targets) {
@@ -243,8 +244,6 @@ function assessWealth(stems, branches, monthZhi) {
   if (resource.length) reasons.push('印星透出，须看财印的位置与生克是否相碍');
   if (peers.length && !hurt.length && !food.length) reasons.push('比劫透出，是否构成夺财还要比较财与比劫的强弱');
   if (!reasons.length) reasons.push('天干所见不足以认定财格的具体用法');
-  const conflict = monthConflict(branches);
-  if (conflict) reasons.push(conflict.text);
   return { usage: '顺用', status: '待核', reasons };
 }
 
@@ -255,7 +254,7 @@ function evaluate(kind, stems, branches, monthZhi, usefulSeen) {
   const breaks = [];
   const saves = [];
   let missing = '未见相神';
-  addConflict(branches, notes, breaks);
+  addConflict(branches, notes, breaks, kind, stems);
 
   const wealth = ofGods(stems, WEALTH);
   const resource = ofGods(stems, RESOURCE);
@@ -395,6 +394,7 @@ export function judgeChart(input) {
   const conflict = monthConflict(branches);
 
   function finish(pattern, usage, usefulGod, usefulState, verdict, extra = {}) {
+    const conflict = natalConflict(branches, usefulGod, stems);
     const meta = PATTERN_META[pattern] || { chapters: ['论用神', '论行运'], luckGuide: [] };
     const climate = analyzeClimate(pillars, pattern);
     const sequence = sequenceEvidence(pattern, stems, day, monthZhi);
@@ -436,7 +436,10 @@ export function judgeChart(input) {
       mixedMonth: Boolean(STORE[monthZhi])
     };
     if (conflict && !reading.reasons.includes(conflict.text)) reading.reasons.push(conflict.text);
-    if (conflict && ['mixed', 'relief'].includes(conflict.type) && reading.status === '成格') reading.status = '待核';
+    if (!partial && conflict?.type === 'water' && !reading.breaks.includes('辰中水根受累')) {
+      reading.breaks.push('辰中水根受累');
+    }
+    if (conflict && ['mixed', 'relief', 'tomb'].includes(conflict.type) && reading.status === '成格') reading.status = '待核';
     if (['正财格', '偏财格'].includes(pattern) && !conflict && strength.verdict === '偏强' &&
         stems.some(s => s.god === '食神') && stems.some(s => ['比肩', '劫财'].includes(s.god)) &&
         stems.every(s => ['食神', '比肩', '劫财', ...WEALTH].includes(s.god)) &&
@@ -469,6 +472,16 @@ export function judgeChart(input) {
     reading.contextBranch = partial ? null : extra.branch || null;
     reading.subPattern = detectSubPattern(reading);
     reading.phaseGod = analyzePhaseGod(reading, branches);
+    // 先后有解时，不能在格局栏仍将同一伤官列为唯一的破格理由。
+    if (!partial && pattern === '正官格' && sequence?.direction === '偏吉' &&
+        reading.breaks.length === 1 && reading.breaks[0] === '伤官见官' &&
+        !conflict && !reading.phaseGod.warnings.length && !reading.saves.length) {
+      reading.breaks = [];
+      reading.saves.push(sequence.explanation);
+      reading.reasons = reading.reasons.filter(note => note !== '伤官见官');
+      reading.reasons.push(sequence.explanation);
+      reading.status = stems.some(s => s.god === '正官') ? '成格' : '未纯';
+    }
     if (reading.subPattern && !reading.chapters.includes(reading.subPattern.chapter)) {
       reading.chapters.push(reading.subPattern.chapter);
     }
@@ -559,7 +572,7 @@ export function judgeChart(input) {
     let missing = '阳刃已见官杀，财印未露';
     const hasControl = officer.length || kill.length;
     const hasReveal = wealth.length || resource.length;
-    addConflict(branches, notes, breaks);
+    addConflict(branches, notes, breaks, '', stems);
     if (!hasControl) breaks.push('阳刃不见官杀');
     else if (hurt.length) {
       saves.push(hasReveal ? '阳刃透官杀而露财印' : '阳刃已透官杀');

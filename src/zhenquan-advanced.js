@@ -199,9 +199,11 @@ export function analyzeQuality(input, reading) {
     }
 
     if (reading.conflict) {
-      if (['direct', 'competing'].includes(reading.conflict.type)) {
+      if (['direct', 'competing', 'water'].includes(reading.conflict.type)) {
         powerScore -= 2;
         powerEvidence.push(`月令提纲逢冲（${reading.conflict.text.replace(/。$/, '')}），用神根基受损`);
+      } else if (['earth', 'tomb'].includes(reading.conflict.type)) {
+        powerEvidence.push(reading.conflict.text);
       } else {
         powerEvidence.push('提纲虽遇冲而另有合/刑牵制，根基轻重待核');
       }

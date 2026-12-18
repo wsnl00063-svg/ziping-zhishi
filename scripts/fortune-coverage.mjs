@@ -4,6 +4,7 @@ import { buildChart } from '../src/chart.js';
 import { annualForecast, forecastText } from '../src/fortune.js';
 import { analyzePeriods } from '../src/relations.js';
 import { chapterUrl } from '../src/classics.js';
+import { unresolved } from '../src/luck-sequence.js';
 
 function* originalSample() {
   for (let year = 1970; year < 2010; year += 2) {
@@ -35,7 +36,7 @@ function summarize(sample, expected) {
   let charts = 0;
   let years = 0;
   let withDirection = 0;
-  const counts = { 偏吉: 0, 偏凶: 0, 吉凶并见: 0, 暂不定向: 0 };
+  const counts = { 偏吉: 0, 偏凶: 0, 吉凶并见: 0, 平稳: 0, 条件不足: 0, 原著未明: 0 };
   const pending = {};
   for (const input of sample) {
     const { pillars, dayun, reading } = buildChart(input);
@@ -48,12 +49,14 @@ function summarize(sample, expected) {
         assert(Object.hasOwn(counts, report.tone));
         assert.doesNotMatch(forecastText(report), /undefined|NaN|\[object/);
         const row = report.rows.at(-1);
-        assert.equal(row.tone === '暂不定向', report.tone === '暂不定向');
+        assert.equal(unresolved(row.tone), unresolved(report.tone));
+        assert.equal(Boolean(row.pending), unresolved(report.tone));
+        assert.equal(report.tone === '平稳', row.tone === '平稳');
         for (const item of report.rows) {
           assert(item.reason && item.chapters.length);
           for (const chapter of item.chapters) assert.match(chapterUrl({ chapter }), /\/\d{3}\/$/);
         }
-        if (row.tone === '暂不定向') {
+        if (unresolved(row.tone)) {
           assert(row.pending);
           pending[row.pending] = (pending[row.pending] || 0) + 1;
         }
@@ -66,7 +69,8 @@ function summarize(sample, expected) {
   assert.equal(years, expected);
   const percent = count => (100 * count / years).toFixed(2) + '%';
   return { charts, withDirection, years, counts, pending,
-    单向: percent(counts.偏吉 + counts.偏凶), 含并见: percent(years - counts.暂不定向) };
+    单向: percent(counts.偏吉 + counts.偏凶), 含并见: percent(counts.偏吉 + counts.偏凶 + counts.吉凶并见),
+    平稳: percent(counts.平稳), 仍未定: percent(counts.条件不足 + counts.原著未明) };
 }
 
 console.log('原样本', summarize(originalSample(), 17993));

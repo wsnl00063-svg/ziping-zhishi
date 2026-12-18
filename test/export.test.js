@@ -150,6 +150,17 @@ test('复制文本有原局强弱与格局依据，不输出重复的岁运摘�
   assert.ok((complete.split('【干支关系】')[0].match(/^大运 · /gm) || []).length <= 1);
 });
 
+test('公历复现 · 导出与年度推演共用四库冲和本命巳酉减冲的判断', () => {
+  const first = makeExport({ gender: 'male', year: 1970, month: 4, day: 13, hour: 12, minute: 30, longitude: null });
+  assert.match(first, /土正官已透，四库冲动不据此判破/);
+  assert.doesNotMatch(first, /提纲被冲/);
+  const second = makeExport({ gender: 'female', year: 1978, month: 9, day: 19, hour: 10, minute: 30, longitude: null },
+    { now: Date.parse('2032-05-01T12:00:00+08:00') });
+  assert.match(second, /2032年 · 壬子 · 偏吉/);
+  assert.match(second, /〔平稳〕大运 · 乙卯.*巳酉相会/);
+  assert.doesNotMatch(second, /未见解冲条件|暂不定向/);
+});
+
 test('个人盘只列印财先后及作用，不把原文人生结论带入导出', () => {
   const input = { year: 1991, month: 8, day: 10, hour: 12, minute: 0, longitude: null };
   for (const unknownHour of [true, false]) {

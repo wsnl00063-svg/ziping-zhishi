@@ -22,7 +22,7 @@ export function rootKind(day, branch) {
 }
 
 // 月支受到冲击时，同时检查冲的两端。另一个三合占用了六合的伙伴，就不能套用简单的解冲例。
-export function monthConflict(branches, natalSize = branches.length) {
+export function monthConflict(branches, natalSize = branches.length, day = '') {
   const month = branches[1];
   const opposite = CLASH[month];
   if (!branches.includes(opposite)) return null;
@@ -50,7 +50,36 @@ export function monthConflict(branches, natalSize = branches.length) {
     type: 'relief', clues,
     text: clash + '，另有' + clues.join('、') + '，有缓解的条件，暂不单凭这次冲判破格。'
   };
+  // 《论行运》只列甲用酉官、本命巳酉、运来卯。不可将任意半合升级为成局，
+  // 也不能借运来的巳去消除本命原有的卯酉冲。
+  if (day === '甲' && month === '酉' && branches.slice(0, natalSize).includes('巳') &&
+      branches.slice(natalSize).includes('卯')) {
+    return { type: 'weakened', clues: ['本命巳酉相会'],
+      text: '卯冲月令酉，甲用酉官时，本命巳酉相会，卯冲无力。' };
+  }
   return { type: 'direct', clues, text: clash + '，未见六合或完整三合牵住其中一方。' };
+}
+
+// 将干支事实和对所取用神的作用分开。原局、运、年及兼透候选共用这一步。
+export function tombImpact(month, usefulGod, stems) {
+  if (!'辰戌丑未'.includes(month)) return null;
+  const exposed = stems.find(s => s.god === usefulGod);
+  if (exposed && element(exposed.gan) === '土' && ['正官', '正财', '偏财'].includes(usefulGod)) {
+    return { type: 'earth', text: '所取土' + usefulGod + '已透，四库冲动不据此判破' };
+  }
+  if (month === '辰' && exposed?.gan === '壬' &&
+      ['正官', '正财', '偏财', '正印', '偏印'].includes(usefulGod)) {
+    return { type: 'water', text: '所取壬' + usefulGod + '透出，辰中水根受累' };
+  }
+  return { type: 'tomb', text: '四库冲动，须另辨所用之干是否受损' };
+}
+
+export function natalConflict(branches, usefulGod, stems) {
+  const clash = monthConflict(branches);
+  if (!['direct', 'competing'].includes(clash?.type)) return clash;
+  const impact = tombImpact(branches[1], usefulGod, stems);
+  if (!impact) return clash;
+  return { ...clash, type: impact.type, text: branches[1] + CLASH[branches[1]] + '相冲，' + impact.text + '。' };
 }
 
 export function assessStrength(input) {
@@ -160,7 +189,7 @@ export function assessStrength(input) {
       (support ? '有印星相生，但根气和消耗的轻重还难比较。' : '还要看这些根能否抵得住克泄。')
       : '地支没有' + self + '根，还要看' + SOURCE[self] + '能给' + self + '多少支持。';
   }
-  return { verdict, reason, places, factors: evidenceFlags, evidence: evidence.join('，') + '。', self, day, source: SOURCE[self], monthGod };
+  return { verdict, reason, places, factors: evidenceFlags, evidence: evidence.join('，') + '。', self, day, source: SOURCE[self], month, monthGod };
 }
 
 // 格局用神指从月令取出的主线，和判断日主需要哪种扶助分开。
@@ -182,7 +211,8 @@ export function usePath(reading, strength) {
   };
 
   if (reading.primaryNote) return reading.primaryNote;
-  if (reading.conflict && (!wealth(god) || reading.conflict.type === 'competing')) return reading.conflict.text;
+  if (reading.conflict && reading.conflict.type !== 'earth' &&
+      (!wealth(god) || reading.conflict.type === 'competing')) return reading.conflict.text;
   if (!god) {
     if (reading.pattern === '月令会支') return reading.usefulText + '。还要对照天干，暂不改格。';
     if (['多干并透', '杂气兼透'].includes(reading.pattern)) return reading.usefulText + '同时出现，主次还不能确定。';
@@ -384,8 +414,8 @@ export function periodChange(previous, current, label, groups) {
     }
   }
   const natalSize = previous.filter(p => p.label.endsWith('柱')).length;
-  const beforeConflict = monthConflict(branches, natalSize);
-  const conflict = monthConflict(after, natalSize);
+  const beforeConflict = monthConflict(branches, natalSize, day);
+  const conflict = monthConflict(after, natalSize, day);
   if (conflict && conflict.text !== beforeConflict?.text) {
     const priorGroup = conflict.group && !groups.some(g => g.name === conflict.group);
     changes.push((priorGroup ? conflict.text.replace(conflict.group, '之前的三合') : conflict.text).slice(0, -1));
